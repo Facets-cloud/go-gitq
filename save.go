@@ -185,3 +185,32 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 	r.addObjects(m)
 	return ch.String(), nil
 }
+
+func (r *repo) createBranch(ctx context.Context, branch, sha string) error {
+	branch = strings.TrimPrefix(branch, "refs/heads/")
+	if branch == "" {
+		return errors.New("gitq: empty branch name")
+	}
+	h, err := object.ParseHash(strings.ToLower(sha))
+	if err != nil {
+		return fmt.Errorf("gitq: sha: %w", err)
+	}
+	if _, err := r.commit(ctx, h); err != nil { // the server must have the commit
+		return err
+	}
+	// A ref creation still sends a pack, with no objects: every object is already there.
+	var buf bytes.Buffer
+	if err := pack.Encode(&buf, nil); err != nil {
+		return fmt.Errorf("gitq: encoding pack: %w", err)
+	}
+	err = r.wc.Push(ctx, []wire.RefUpdate{{Name: "refs/heads/" + branch, New: h}}, buf.Bytes())
+	r.forgetRef(branch)
+	if err != nil {
+		var rej *wire.RejectedError
+		if errors.As(err, &rej) {
+			return fmt.Errorf("gitq: creating %s rejected: %w", branch, err)
+		}
+		return mapErr(err)
+	}
+	return nil
+}

@@ -252,3 +252,12 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
 	return r.r.save(ctx, branch, expectedSHA, message, author, files)
 }
+
+// CreateBranch creates branch pointing at sha, a commit already in the
+// repository, without making a commit. If the branch already exists it returns
+// ErrConflict and changes nothing. If sha is not a commit the server has, it
+// returns an error (the server's, as Save does for an unknown expectedSHA) and
+// pushes nothing.
+func (r *Repo) CreateBranch(ctx context.Context, branch, sha string) error {
+	return r.r.createBranch(ctx, branch, sha)
+}

@@ -26,6 +26,7 @@ newSHA, err := repo.Save(ctx, "main", sha, "update config", gitq.Author{Name: "B
 		"old.txt":         nil, // delete
 	})
 if errors.Is(err, gitq.ErrConflict) { /* branch moved; re-read and retry */ }
+err = repo.CreateBranch(ctx, "feature", sha)  // a branch at an existing commit; ErrConflict if it exists
 ```
 
 The cache is required, and it is the only place fetched data lives: file
@@ -84,7 +85,7 @@ Live tests with credentials run per host when its variables are set
 
 ```
 GITQ_TEST_<HOST>_URL=https://...  GITQ_TEST_<HOST>_TOKEN=...  [GITQ_TEST_<HOST>_USER=...]
-GITQ_TEST_WRITE=1   # also Save to a throwaway branch, then delete it
+GITQ_TEST_WRITE=1   # also Save to a throwaway branch, branch it, then delete both
 go test -run TestLiveHosts -v .
 ```
 
