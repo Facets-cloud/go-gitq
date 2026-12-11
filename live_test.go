@@ -59,7 +59,7 @@ func TestLiveGitHub(t *testing.T) {
 //	GITQ_TEST_<HOST>_URL    repository URL
 //	GITQ_TEST_<HOST>_TOKEN  access token (Token option)
 //	GITQ_TEST_<HOST>_USER   optional: use BasicAuth(user, token) instead
-//	GITQ_TEST_WRITE=1       also Save to a throwaway branch, then delete it
+//	GITQ_TEST_WRITE=1       also Save to a throwaway branch, branch it, then delete both
 //
 // for HOST in GITHUB, GHE, GITLAB, GITLAB_SELF, BITBUCKET. Hosts without a URL are skipped.
 func TestLiveHosts(t *testing.T) {
@@ -164,6 +164,25 @@ func liveHost(t *testing.T, url string, auth Option) {
 		t.Fatalf("Save delete: %v", err)
 	}
 	sha = sha2
+
+	// A second branch at the same commit, without a new commit.
+	branched := scratch + "-branch"
+	if err := r.CreateBranch(ctx, branched, sha); err != nil {
+		t.Fatalf("CreateBranch: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := r.r.wc.Push(ctx, []wire.RefUpdate{{Name: "refs/heads/" + branched, Old: mustHash(t, sha)}}, nil); err != nil {
+			t.Errorf("deleting %s: %v", branched, err)
+		}
+	})
+	if got, err := r.GetSHA(ctx, branched); err != nil || got != sha {
+		t.Fatalf("GetSHA(%s) = %s, %v", branched, got, err)
+	}
+	if err := r.CreateBranch(ctx, branched, sha); !errors.Is(err, ErrConflict) {
+		t.Fatalf("CreateBranch again: err = %v, want ErrConflict", err)
+	}
 }
 
 func mustHash(t *testing.T, s string) object.Hash {
