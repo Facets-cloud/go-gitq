@@ -180,7 +180,7 @@ func parseTree(h object.Hash, o object.Object) ([]object.TreeEntry, error) {
 
 func parseCommit(h object.Hash, o object.Object) (*object.Commit, error) {
 	if o.Type != object.TypeCommit {
-		return nil, fmt.Errorf("gitq: %s is not a commit", h)
+		return nil, notFound("%s is not a commit", h)
 	}
 	c, err := object.ParseCommit(o.Data)
 	if err != nil {
