@@ -612,6 +612,15 @@ func TestUnknownCommitIsNotFound(t *testing.T) {
 	if _, err := f.repo.Save(ctx, "main", bogus, "m", Author{Name: "a", Email: "a@x"}, map[string][]byte{"q": []byte("q")}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Save(unknown expectedSHA) err = %v, want ErrNotFound", err)
 	}
+	if _, err := f.repo.SaveForce(ctx, "main", bogus, "m", Author{Name: "a", Email: "a@x"}, map[string][]byte{"q": []byte("q")}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SaveForce(unknown baseSHA) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetRange(ctx, bogus, "main", 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetRange(unknown from) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetRange(ctx, "", bogus, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetRange(unknown to) err = %v, want ErrNotFound", err)
+	}
 	// A tree id where a commit is expected.
 	tree := strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", "main^{tree}"))
 	if _, err := f.repo.GetContent(ctx, tree, "README.md"); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "is not a commit") {
