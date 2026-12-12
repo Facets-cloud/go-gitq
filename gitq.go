@@ -38,9 +38,10 @@ type File struct {
 	Mode uint32 // git mode: 0o100644, 0o100755, 0o120000 (symlink)
 }
 
-// Commit is one entry of a file's history.
+// Commit is one entry of a history.
 type Commit struct {
 	SHA     string
+	Parents []string // parent SHAs, first parent first; none for a root commit
 	Author  string
 	Email   string
 	Date    time.Time
@@ -232,6 +233,14 @@ func (r *Repo) ListFiles(ctx context.Context, ref, dir string) ([]File, error) {
 // when it differs from every parent.
 func (r *Repo) GetHistory(ctx context.Context, ref, path string, limit int) ([]Commit, error) {
 	return r.r.getHistory(ctx, ref, path, limit)
+}
+
+// GetRange returns up to limit commits reachable from toRef but not from
+// fromRef, newest first: the same commits, in the same order, as
+// `git log -n limit fromRef..toRef`. fromRef "" means every commit reachable
+// from toRef. GetChanges(c.Parents[0], c.SHA) gives what one commit changed.
+func (r *Repo) GetRange(ctx context.Context, fromRef, toRef string, limit int) ([]Commit, error) {
+	return r.r.getRange(ctx, fromRef, toRef, limit)
 }
 
 // GetChanges returns files that differ between fromRef and toRef.

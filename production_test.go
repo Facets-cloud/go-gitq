@@ -397,3 +397,82 @@ func TestConcurrentReadsUnderEviction(t *testing.T) {
 		t.Fatalf("cache over budget: %+v", st)
 	}
 }
+
+func TestRangeMatchesGitLog(t *testing.T) {
+	ctx := context.Background()
+	url, bare := histRepo(t)
+	all := strings.Fields(gittest.Git(t, bare, "rev-list", "main"))
+	if len(strings.Fields(gittest.Git(t, bare, "rev-list", "--merges", "main"))) < 3 {
+		t.Fatal("fixture has too few merges")
+	}
+	line := func(c Commit) string { return strings.TrimSpace(c.SHA + " " + strings.Join(c.Parents, " ")) }
+	for _, depth := range []int{100, 1} {
+		r, err := Open(ctx, url, NewCache(64<<20, true), HistoryDepth(depth))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, from := range append([]string{""}, all...) {
+			for _, to := range all {
+				for _, limit := range []int{0, 2} {
+					spec := to
+					if from != "" {
+						spec = from + ".." + to
+					}
+					args := []string{"log", "--format=%H %P"}
+					if limit > 0 {
+						args = append(args, fmt.Sprintf("-n%d", limit))
+					}
+					want := strings.Split(strings.TrimSpace(gittest.Git(t, bare, append(args, spec)...)), "\n")
+					if want[0] == "" {
+						want = nil
+					}
+					cs, err := r.GetRange(ctx, from, to, limit)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var got []string
+					for _, c := range cs {
+						got = append(got, line(c))
+					}
+					if !reflect.DeepEqual(got, want) {
+						t.Errorf("depth %d: GetRange(%.7s, %.7s, %d)\n got  %v\n want %v", depth, from, to, limit, got, want)
+					}
+				}
+			}
+		}
+		// GetHistory carries parents too.
+		h, err := r.GetHistory(ctx, "main", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := line(h[0]), strings.TrimSpace(gittest.Git(t, bare, "log", "-1", "--format=%H %P", "main")); got != want {
+			t.Errorf("GetHistory parents = %q, want %q", got, want)
+		}
+	}
+	// The control-plane flow: per-commit changes vs the first parent.
+	r, err := Open(ctx, url, NewCache(64<<20, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := r.GetRange(ctx, all[len(all)-1], "main", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cs {
+		ch, err := r.GetChanges(ctx, c.Parents[0], c.SHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, x := range ch {
+			got = append(got, x.Status+"\t"+x.Path)
+		}
+		want := strings.Split(strings.TrimSpace(gittest.Git(t, bare, "diff", "--name-status", "--no-renames", c.Parents[0], c.SHA)), "\n")
+		if want[0] == "" {
+			want = nil
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("GetChanges(parent0, %.7s) = %v, want %v", c.SHA, got, want)
+		}
+	}
+}
