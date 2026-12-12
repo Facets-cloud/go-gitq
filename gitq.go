@@ -249,6 +249,12 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 // that path. expectedSHA is the commit the branch must currently point at; ""
 // creates the branch (or the first commit of an empty repo). If the branch
 // moved, Save returns ErrConflict. It returns the new commit SHA.
+//
+// If the files leave expectedSHA's tree unchanged (same content, or deleting
+// paths that do not exist), Save creates and pushes nothing and returns
+// expectedSHA, after checking the branch is still there (ErrConflict if not).
+// With expectedSHA "" it always commits, so an empty files map makes the
+// empty first commit of an empty repo.
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
 	return r.r.save(ctx, branch, expectedSHA, message, author, files)
 }

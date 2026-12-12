@@ -418,3 +418,65 @@ func TestOpenNotFound(t *testing.T) {
 		t.Fatalf("Open(missing) err = %v", err)
 	}
 }
+
+func TestSaveNoop(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	r := f.repo
+	author := Author{Name: "Saver", Email: "saver@example.com"}
+	head := f.head(t)
+	for name, files := range map[string]map[string][]byte{
+		"same content":       {"README.md": []byte("hello\n"), "run.sh": []byte("#!/bin/sh\necho hi\n")},
+		"delete missing":     {"does/not/exist": nil},
+		"nothing":            nil,
+		"same + del missing": {"a/b/two.txt": []byte("two\n"), "a/nope": nil},
+	} {
+		sha, err := r.Save(ctx, "main", head, "noop", author, files)
+		if err != nil || sha != head {
+			t.Fatalf("%s: Save = %s, %v; want %s, nil", name, sha, err, head)
+		}
+		if f.head(t) != head {
+			t.Fatalf("%s: no-op Save moved the branch", name)
+		}
+	}
+	// A no-op against a stale expectedSHA still conflicts.
+	f.write(t, "z.txt", "moved\n")
+	moved := f.commit(t, "move main")
+	if _, err := r.Save(ctx, "main", head, "noop", author, map[string][]byte{"README.md": []byte("hello\n")}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale no-op err = %v, want ErrConflict", err)
+	}
+	// ... and against a branch that does not exist.
+	if _, err := r.Save(ctx, "gone", moved, "noop", author, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("missing-branch no-op err = %v, want ErrConflict", err)
+	}
+	if f.head(t) != moved {
+		t.Fatal("stale no-op moved the branch")
+	}
+	// A real change still commits.
+	sha, err := r.Save(ctx, "main", moved, "change", author, map[string][]byte{"README.md": []byte("new\n")})
+	if err != nil || sha == moved || f.head(t) != sha {
+		t.Fatalf("Save after no-op = %s, %v", sha, err)
+	}
+}
+
+func TestSaveEmptyRepoInitThenNoop(t *testing.T) {
+	ctx := context.Background()
+	srv := gittest.NewServer(t)
+	url := srv.NewRepo(t, "empty", nil)
+	r, err := Open(ctx, url, NewCache(64<<20, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := Author{Name: "A", Email: "a@x"}
+	sha, err := r.Save(ctx, "main", "", "Initialising repo", author, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := filepath.Join(srv.Root, "empty.git")
+	if got := gittest.Git(t, bare, "log", "-1", "--format=%T %P|%s", "main"); got != "4b825dc642cb6eb9a060e54bf8d69288fbee4904 |Initialising repo\n" {
+		t.Fatalf("init commit = %q", got)
+	}
+	if again, err := r.Save(ctx, "main", sha, "noop", author, nil); err != nil || again != sha {
+		t.Fatalf("no-op on empty tree = %s, %v; want %s", again, err, sha)
+	}
+}

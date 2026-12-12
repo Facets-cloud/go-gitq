@@ -39,6 +39,10 @@ of your largest repo at one commit (a few MB for hashicorp/terraform).
 `GetHistory` returns what `git log -n limit ref -- path` returns, including
 across merges.
 
+A `Save` that changes nothing (same content, or deleting missing paths)
+creates no commit and pushes nothing; it returns `expectedSHA`, or
+`ErrConflict` if the branch has moved.
+
 A `ref` is a branch, tag or full commit SHA. `File.SHA` changes only when that
 file's content changes, so callers can skip unchanged files cheaply.
 

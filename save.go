@@ -151,6 +151,17 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		root = empty.Hash()
 		objs = append(objs, empty)
 	}
+	if !parent.IsZero() && root == baseTree {
+		// Nothing changed: no commit, no push. Still honour expectedSHA.
+		cur, err := r.lsRef(ctx, "refs/heads/"+branch)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return "", err
+		}
+		if cur != parent {
+			return "", fmt.Errorf("%w: %s is at %s, expected %s", ErrConflict, branch, cur, parent)
+		}
+		return parent.String(), nil
+	}
 	if message != "" && !strings.HasSuffix(message, "\n") {
 		message += "\n"
 	}
