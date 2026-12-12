@@ -17,6 +17,7 @@ many, _  := repo.GetContents(ctx, sha, []string{"go.mod", "main.go"})
 files, _ := repo.ListFiles(ctx, sha, "internal/command")   // File{Path, SHA, Mode}
 log, _   := repo.GetHistory(ctx, sha, "internal/command/apply.go", 10)
 diff, _  := repo.GetChanges(ctx, "v1.9.0", "main")         // Change{Status A|M|D, Path}
+new, _   := repo.GetRange(ctx, lastSynced, "main", 0)      // git log lastSynced..main; Commit.Parents
 _         = repo.Download(ctx, sha, "internal/command", w) // tar
 branches, _ := repo.ListBranches(ctx)
 
@@ -41,7 +42,9 @@ by hash, so one cache shared by all repos is safe and dedupes identical files.
 of your largest repo at one commit (a few MB for hashicorp/terraform).
 
 `GetHistory` returns what `git log -n limit ref -- path` returns, including
-across merges.
+across merges. `GetRange` returns what `git log -n limit from..to` returns.
+Each `Commit` lists its `Parents`, so `GetChanges(c.Parents[0], c.SHA)` is
+what that commit changed.
 
 A `Save` that changes nothing (same content, or deleting missing paths)
 creates no commit and pushes nothing; it returns `expectedSHA`, or
