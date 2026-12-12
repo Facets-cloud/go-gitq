@@ -50,11 +50,14 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr m
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests,
 		resp.StatusCode == http.StatusForbidden && isRateLimited(resp):
-		return nil, fmt.Errorf("%w: %s %s: %s", ErrRateLimited, method, req.URL.Redacted(), resp.Status)
+		return nil, fmt.Errorf("%w: %s %s: %s", ErrRateLimited, method, path, resp.Status)
 	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
 		return nil, fmt.Errorf("%w: %s %s: %s", ErrAuth, method, req.URL.Redacted(), resp.Status)
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, fmt.Errorf("%w: %s %s", ErrNotFound, method, req.URL.Redacted())
+	case resp.StatusCode >= 500:
+		return nil, fmt.Errorf("%w: %s %s: %s: %s", ErrServer, method, path, resp.Status,
+			strings.TrimSpace(string(snippet)))
 	}
 	return nil, fmt.Errorf("wire: %s %s: %s: %s", method, req.URL.Redacted(), resp.Status,
 		strings.TrimSpace(string(snippet)))

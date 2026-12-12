@@ -592,3 +592,50 @@ func TestRangeStopsAtLimit(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestUnknownCommitIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	bogus := strings.Repeat("ab", 20)
+	if _, err := f.repo.GetContent(ctx, bogus, "README.md"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetContent(unknown sha) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetHistory(ctx, bogus, "", 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetHistory(unknown sha) err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestHTTPStatusErrors(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		hdr    string
+		want   error
+	}{
+		{http.StatusTooManyRequests, "", ErrRateLimited},
+		{http.StatusForbidden, "X-RateLimit-Remaining", ErrRateLimited},
+		{http.StatusBadGateway, "", ErrServer},
+		{http.StatusServiceUnavailable, "", ErrServer},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tc.hdr != "" {
+				w.Header().Set(tc.hdr, "0")
+			}
+			http.Error(w, "upstream down", tc.status)
+		}))
+		u := strings.Replace(srv.URL, "http://", "http://user:s3cret@", 1) + "/o/r"
+		_, err := Open(context.Background(), u, NewCache(0, true), BasicAuth("bot", "t0ken"))
+		srv.Close()
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("status %d: err = %v, want %v", tc.status, err, tc.want)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, fmt.Sprint(tc.status)) {
+			t.Errorf("status %d: message hides the status: %q", tc.status, msg)
+		}
+		for _, leak := range []string{"s3cret", "t0ken", "127.0.0.1"} {
+			if strings.Contains(msg, leak) {
+				t.Errorf("status %d: message leaks %q: %q", tc.status, leak, msg)
+			}
+		}
+	}
+}
