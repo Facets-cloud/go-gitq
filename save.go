@@ -119,7 +119,9 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 	return th, nil
 }
 
-func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
+// save commits files on top of expectedSHA ("" = a root commit) and points
+// branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
+func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool) (string, error) {
 	branch = strings.TrimPrefix(branch, "refs/heads/")
 	if branch == "" {
 		return "", errors.New("gitq: empty branch name")
@@ -151,8 +153,9 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		root = empty.Hash()
 		objs = append(objs, empty)
 	}
-	if !parent.IsZero() && root == baseTree {
+	if !force && !parent.IsZero() && root == baseTree {
 		// Nothing changed: no commit, no push. Still honour expectedSHA.
+		// SaveForce skips this: it must reset the branch onto base regardless.
 		cur, err := r.lsRef(ctx, "refs/heads/"+branch)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return "", err
@@ -178,7 +181,7 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 	if err := pack.Encode(&buf, objs); err != nil {
 		return "", fmt.Errorf("gitq: encoding pack: %w", err)
 	}
-	upd := wire.RefUpdate{Name: "refs/heads/" + branch, Old: parent, New: ch}
+	upd := wire.RefUpdate{Name: "refs/heads/" + branch, Old: parent, New: ch, Force: force}
 	if err := r.wc.Push(ctx, []wire.RefUpdate{upd}, buf.Bytes()); err != nil {
 		r.forgetRef(branch)
 		var rej *wire.RejectedError

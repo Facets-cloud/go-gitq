@@ -108,12 +108,14 @@ func (c *Client) Fetch(ctx context.Context, req FetchRequest) ([]byte, error) {
 type RefUpdate struct {
 	Name     string      // full ref name, e.g. "refs/heads/main"
 	Old, New object.Hash // Old zero = create, New zero = delete
+	Force    bool        // ignore Old: update from whatever the ref is at now
 }
 
 // Push updates refs via receive-pack (protocol v0/v1 over smart HTTP):
 // GET info/refs?service=git-receive-pack for capabilities, then POST the
 // commands + pack with report-status. Returns ErrStale when the server rejects
-// because the ref is not at Old (non-fast-forward / "fetch first" / stale info),
+// because the ref is not at Old (non-fast-forward / "fetch first" / stale info;
+// for a Force update, only when the ref moves during the push),
 // *RejectedError for other rejections. pack may be nil for deletes.
 func (c *Client) Push(ctx context.Context, updates []RefUpdate, pack []byte) error {
 	return c.push(ctx, updates, pack)

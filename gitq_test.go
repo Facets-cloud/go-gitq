@@ -480,3 +480,129 @@ func TestSaveEmptyRepoInitThenNoop(t *testing.T) {
 		t.Fatalf("no-op on empty tree = %s, %v; want %s", again, err, sha)
 	}
 }
+
+func TestSaveForce(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	r := f.repo
+	author := Author{Name: "Sync", Email: "sync@example.com"}
+	base := f.head(t)
+	sync := func() string { return strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", "refs/heads/sync")) }
+	// manual parks a commit on sync on top of whatever it is at, as a person would.
+	manual := func(msg string) string {
+		gittest.Git(t, f.work, "fetch", "-q", "origin")
+		gittest.Git(t, f.work, "checkout", "-q", "-B", "sync", "origin/main")
+		if out := gittest.Git(t, f.work, "ls-remote", "origin", "refs/heads/sync"); out != "" {
+			gittest.Git(t, f.work, "reset", "-q", "--hard", "origin/sync")
+		}
+		f.write(t, "manual.txt", msg)
+		f.srv.Commit(t, f.work, msg)
+		gittest.Git(t, f.work, "push", "-q", "origin", "sync")
+		gittest.Git(t, f.work, "checkout", "-q", "main")
+		return sync()
+	}
+	check := func(sha string) {
+		t.Helper()
+		if got := sync(); got != sha {
+			t.Fatalf("sync = %s, SaveForce returned %s", got, sha)
+		}
+		if got := gittest.Git(t, f.bare, "log", "-1", "--format=%P|%an", "sync"); got != base+"|Sync\n" {
+			t.Fatalf("sync commit parent|author = %q, want %s|Sync", got, base)
+		}
+		tree := gittest.Git(t, f.bare, "ls-tree", "-r", "--name-only", "sync")
+		if strings.Contains(tree, "manual.txt") || !strings.Contains(tree, "sync.json") || !strings.Contains(tree, "a/b/two.txt") {
+			t.Fatalf("sync tree = %q", tree)
+		}
+		gittest.Git(t, f.bare, "fsck", "--strict")
+	}
+	files := map[string][]byte{"sync.json": []byte("{}\n")}
+
+	// Missing branch: created on top of base.
+	sha, err := r.SaveForce(ctx, "sync", base, "sync", author, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(sha)
+
+	// Someone parks a commit on the branch: it is discarded, not built on.
+	m1 := manual("parked\n")
+	sha, err = r.SaveForce(ctx, "sync", base, "sync", author, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(sha)
+	if gittest.Git(t, f.bare, "branch", "--contains", m1) != "" {
+		t.Fatal("parked commit still reachable from a branch")
+	}
+
+	// The branch moves underneath after our cache saw it: still replaced.
+	if _, err := r.GetSHA(ctx, "sync"); err != nil {
+		t.Fatal(err)
+	}
+	manual("parked again\n")
+	sha, err = r.SaveForce(ctx, "sync", base, "sync", author, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(sha)
+	if got, err := r.GetSHA(ctx, "sync"); err != nil || got != sha {
+		t.Fatalf("GetSHA(sync) = %s, %v", got, err)
+	}
+
+	// Plain Save still refuses to rewrite.
+	if _, err := r.Save(ctx, "sync", base, "cas", author, files); !errors.Is(err, ErrConflict) {
+		t.Fatalf("Save over moved branch err = %v, want ErrConflict", err)
+	}
+
+	// baseSHA "" makes a root commit with only the files.
+	root, err := r.SaveForce(ctx, "sync", "", "root", author, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := gittest.Git(t, f.bare, "log", "-1", "--format=%P", "sync"); got != "\n" || sync() != root {
+		t.Fatalf("root SaveForce parent = %q", got)
+	}
+	if got := gittest.Git(t, f.bare, "ls-tree", "-r", "--name-only", "sync"); got != "sync.json\n" {
+		t.Fatalf("root tree = %q", got)
+	}
+
+	// A server that forbids rewrites rejects it: not a conflict to retry.
+	gittest.Git(t, f.bare, "config", "receive.denyNonFastForwards", "true")
+	_, err = r.SaveForce(ctx, "sync", base, "denied", author, files)
+	if err == nil || errors.Is(err, ErrConflict) {
+		t.Fatalf("denied SaveForce err = %v, want a rejection", err)
+	}
+	if sync() != root {
+		t.Fatal("denied SaveForce moved the branch")
+	}
+}
+
+func TestSaveForceNoopResets(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	author := Author{Name: "Sync", Email: "sync@example.com"}
+	base := f.head(t)
+	// A parked commit on sync, on top of base.
+	gittest.Git(t, f.work, "checkout", "-q", "-b", "sync")
+	f.write(t, "parked.txt", "parked\n")
+	parked := f.commit(t, "parked")
+	gittest.Git(t, f.work, "push", "-q", "origin", "sync")
+	gittest.Git(t, f.work, "checkout", "-q", "main")
+	// Files equal base's content: still a new commit on base, branch reset.
+	sha, err := f.repo.SaveForce(ctx, "sync", base, "sync", author, map[string][]byte{"README.md": []byte("hello\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha == base || sha == parked {
+		t.Fatalf("SaveForce no-op returned %s (base %s, parked %s), want a new commit", sha, base, parked)
+	}
+	if got := strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", "refs/heads/sync")); got != sha {
+		t.Fatalf("sync = %s, want %s", got, sha)
+	}
+	if got := gittest.Git(t, f.bare, "log", "-1", "--format=%P", "sync"); got != base+"\n" {
+		t.Fatalf("sync parent = %q, want %s", got, base)
+	}
+	if strings.Contains(gittest.Git(t, f.bare, "ls-tree", "-r", "--name-only", "sync"), "parked.txt") {
+		t.Fatal("parked commit's file survived the reset")
+	}
+}
