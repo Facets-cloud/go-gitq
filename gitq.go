@@ -239,6 +239,11 @@ func (r *Repo) GetHistory(ctx context.Context, ref, path string, limit int) ([]C
 // fromRef, newest first: the same commits, in the same order, as
 // `git log -n limit fromRef..toRef`. fromRef "" means every commit reachable
 // from toRef. GetChanges(c.Parents[0], c.SHA) gives what one commit changed.
+//
+// Cost: with fromRef "" the walk stops after limit commits, like GetHistory.
+// With fromRef set, limit only trims the result: the walk fetches every commit
+// in the range plus fromRef's side down to the merge base, as git does to
+// know which commits are excluded.
 func (r *Repo) GetRange(ctx context.Context, fromRef, toRef string, limit int) ([]Commit, error) {
 	return r.r.getRange(ctx, fromRef, toRef, limit)
 }

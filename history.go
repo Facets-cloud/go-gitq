@@ -137,7 +137,13 @@ const rangeSlop = 5
 // holds only uninteresting commits no newer than the last interesting one
 // (after rangeSlop more), and the interesting commits not marked since are the
 // answer, in walk order.
+//
+// With fromRef "" nothing is uninteresting, so this is `git log toRef`: the
+// getHistory walk, which stops at limit.
 func (r *repo) getRange(ctx context.Context, fromRef, toRef string, limit int) ([]Commit, error) {
+	if fromRef == "" {
+		return r.getHistory(ctx, toRef, "", limit)
+	}
 	var (
 		q       histQueue
 		seq     int

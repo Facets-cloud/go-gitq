@@ -476,3 +476,119 @@ func TestRangeMatchesGitLog(t *testing.T) {
 		}
 	}
 }
+
+// Committer dates out of order (children older than parents): every pair
+// still matches git log.
+func TestRangeClockSkew(t *testing.T) {
+	ctx := context.Background()
+	srv := gittest.NewServer(t)
+	url := srv.NewRepo(t, "skew", nil)
+	bare := filepath.Join(srv.Root, "skew.git")
+	work := t.TempDir()
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	n := 0
+	// offsets in minutes, deliberately non-monotonic
+	offs := []int{0, 50, 10, 60, 5, 70, 3, 80, 1, 90, 2, 100, 4, 6, 200, 7, 8}
+	git := func(args ...string) string {
+		d := base.Add(time.Duration(offs[n%len(offs)]) * time.Minute).Format(time.RFC3339)
+		t.Setenv("GIT_AUTHOR_DATE", d)
+		t.Setenv("GIT_COMMITTER_DATE", d)
+		return gittest.Git(t, work, append([]string{"-c", "user.name=T", "-c", "user.email=t@x"}, args...)...)
+	}
+	commit := func(msg string) { n++; git("commit", "-q", "--allow-empty", "-m", msg) }
+	git("init", "-q", "-b", "main")
+	commit("root")
+	for i := 0; i < 3; i++ {
+		git("checkout", "-q", "-b", fmt.Sprintf("s%d", i))
+		for j := 0; j < 4; j++ {
+			commit(fmt.Sprintf("s%d-%d", i, j))
+		}
+		git("checkout", "-q", "main")
+		for j := 0; j < 3; j++ {
+			commit(fmt.Sprintf("m%d-%d", i, j))
+		}
+		n++
+		git("merge", "-q", "--no-ff", "-m", fmt.Sprintf("merge %d", i), fmt.Sprintf("s%d", i))
+	}
+	git("push", "-q", bare, "main")
+	all := strings.Fields(gittest.Git(t, bare, "rev-list", "main"))
+	for _, depth := range []int{100, 1} {
+		r, err := Open(ctx, url, NewCache(64<<20, true), HistoryDepth(depth))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bad := 0
+		for _, from := range append([]string{""}, all...) {
+			for _, to := range all {
+				spec := to
+				if from != "" {
+					spec = from + ".." + to
+				}
+				want := strings.Fields(gittest.Git(t, bare, "log", "--format=%H", spec))
+				cs, err := r.GetRange(ctx, from, to, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := []string{}
+				for _, c := range cs {
+					got = append(got, c.SHA)
+				}
+				if len(want) == 0 {
+					want = []string{}
+				}
+				if !reflect.DeepEqual(got, want) {
+					bad++
+					if bad < 4 {
+						t.Errorf("depth %d %s: got %d commits, want %d", depth, spec[:7], len(got), len(want))
+					}
+				}
+			}
+		}
+		t.Logf("depth %d: %d/%d pairs mismatch (%d commits)", depth, bad, (len(all)+1)*len(all), len(all))
+	}
+}
+
+// GetRange("", to, n) stops at n like GetHistory instead of walking everything.
+func TestRangeStopsAtLimit(t *testing.T) {
+	ctx := context.Background()
+	srv := gittest.NewServer(t)
+	url := srv.NewRepo(t, "long", nil)
+	bare := filepath.Join(srv.Root, "long.git")
+	work := t.TempDir()
+	gittest.Git(t, "", "init", "-q", "-b", "main", work)
+	for i := 0; i < 300; i++ {
+		gittest.Git(t, work, "-c", "user.name=T", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", fmt.Sprint(i))
+	}
+	gittest.Git(t, work, "push", "-q", bare, "main")
+	var reqs atomic.Int64
+	hc := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		reqs.Add(1)
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	counts := map[string]int64{}
+	for _, name := range []string{"GetHistory", "GetRange"} {
+		r, err := Open(ctx, url, NewCache(64<<20, true), HistoryDepth(10), HTTPClient(hc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reqs.Store(0)
+		var cs []Commit
+		if name == "GetHistory" {
+			cs, err = r.GetHistory(ctx, "main", "", 1)
+		} else {
+			cs, err = r.GetRange(ctx, "", "main", 1)
+		}
+		if err != nil || len(cs) != 1 {
+			t.Fatal(cs, err)
+		}
+		counts[name] = reqs.Load()
+		t.Logf("%s(limit 1) on 300 commits: %d HTTP requests", name, counts[name])
+	}
+	if counts["GetRange"] > counts["GetHistory"] {
+		t.Fatalf("GetRange(\"\", main, 1) made %d requests, GetHistory(main, \"\", 1) %d", counts["GetRange"], counts["GetHistory"])
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
