@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/facets-cloud/go-gitq/internal/object"
 )
@@ -103,6 +104,15 @@ func unexpected(err error) error {
 type remoteError struct{ msg string }
 
 func (e *remoteError) Error() string { return "wire: remote error: " + e.msg }
+
+// Unwrap makes upload-pack's "not our ref" (a want of an id the server does
+// not have) an ErrNoObject.
+func (e *remoteError) Unwrap() error {
+	if strings.Contains(e.msg, "not our ref") {
+		return ErrNoObject
+	}
+	return nil
+}
 
 var errBadHash = errors.New("wire: bad object id")
 

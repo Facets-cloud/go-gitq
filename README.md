@@ -65,6 +65,12 @@ file's content changes, so callers can skip unchanged files cheaply.
   (default 512 MiB) bound what a server can make gitq allocate. Packs are
   decoded as they stream in; sizes are checked before allocating, and exceeding
   a limit fails with `ErrTooLarge`.
+- Errors match with `errors.Is`: `ErrNotFound` (ref, file, or a commit id the
+  server does not have), `ErrConflict`, `ErrAuth`, `ErrRateLimited`,
+  `ErrServer` (HTTP 5xx, status in the message), `ErrTooLarge`,
+  `ErrUnsupported`. Request errors name the request path, never the
+  repository URL, so credentials in the URL (`https://<token>@host/...`) stay
+  out of them.
 - Go 1.24 or later.
 - Not supported: SSH, LFS content, submodule contents, merges, signed commits.
 

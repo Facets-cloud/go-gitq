@@ -19,6 +19,9 @@ var (
 	ErrStale       = errors.New("wire: ref moved since expected old value")
 	ErrRateLimited = errors.New("wire: rate limited")
 	ErrTooLarge    = errors.New("wire: response exceeds size limit")
+	ErrServer      = errors.New("wire: server error")
+	// ErrNoObject: the server does not have an object asked for by id.
+	ErrNoObject = errors.New("wire: no such object")
 )
 
 // RejectedError is a push rejected by the server for a reason other than a stale

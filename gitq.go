@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	// ErrNotFound: the ref, file or directory does not exist.
+	// ErrNotFound: the ref, commit, file or directory does not exist.
 	ErrNotFound = errors.New("gitq: not found")
 	// ErrConflict: Save's branch is no longer at the expected SHA.
 	ErrConflict = errors.New("gitq: branch moved")
@@ -29,6 +29,10 @@ var (
 	ErrAuth = errors.New("gitq: authentication failed")
 	// ErrTooLarge: the server sent more than MaxFileSize or MaxFetchSize allow.
 	ErrTooLarge = errors.New("gitq: response exceeds size limit")
+	// ErrRateLimited: the server is rate limiting (429, or 403 with rate-limit headers).
+	ErrRateLimited = errors.New("gitq: rate limited")
+	// ErrServer: the server failed (HTTP 5xx); the status is in the message.
+	ErrServer = errors.New("gitq: server error")
 )
 
 // File is one file in a listing.

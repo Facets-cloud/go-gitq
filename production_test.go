@@ -592,3 +592,114 @@ func TestRangeStopsAtLimit(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestUnknownCommitIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	bogus := strings.Repeat("ab", 20)
+	if _, err := f.repo.GetContent(ctx, bogus, "README.md"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetContent(unknown sha) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetHistory(ctx, bogus, "", 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetHistory(unknown sha) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.ListFiles(ctx, bogus, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ListFiles(unknown sha) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetChanges(ctx, bogus, "main"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetChanges(unknown sha) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.Save(ctx, "main", bogus, "m", Author{Name: "a", Email: "a@x"}, map[string][]byte{"q": []byte("q")}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Save(unknown expectedSHA) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.SaveForce(ctx, "main", bogus, "m", Author{Name: "a", Email: "a@x"}, map[string][]byte{"q": []byte("q")}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SaveForce(unknown baseSHA) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetRange(ctx, bogus, "main", 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetRange(unknown from) err = %v, want ErrNotFound", err)
+	}
+	if _, err := f.repo.GetRange(ctx, "", bogus, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetRange(unknown to) err = %v, want ErrNotFound", err)
+	}
+	// A tree id where a commit is expected.
+	tree := strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", "main^{tree}"))
+	if _, err := f.repo.GetContent(ctx, tree, "README.md"); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "is not a commit") {
+		t.Fatalf("GetContent(tree id) err = %v, want ErrNotFound (is not a commit)", err)
+	}
+}
+
+func TestErrorsHideTokenInURL(t *testing.T) {
+	for _, st := range []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusTeapot} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "x", st)
+		}))
+		u := strings.Replace(srv.URL, "http://", "http://ghp_SECRETTOKEN@", 1) + "/o/r"
+		_, err := Open(context.Background(), u, NewCache(0, true))
+		srv.Close()
+		if err == nil || strings.Contains(err.Error(), "SECRETTOKEN") {
+			t.Errorf("status %d: err = %v, want an error without the token", st, err)
+		}
+	}
+	// A transport error (nothing listening) names the URL in net/http's error.
+	srv := httptest.NewServer(http.NotFoundHandler())
+	u := strings.Replace(srv.URL, "http://", "http://ghp_SECRETTOKEN:pw@", 1) + "/o/r"
+	srv.Close()
+	if _, err := Open(context.Background(), u, NewCache(0, true)); err == nil || strings.Contains(err.Error(), "SECRETTOKEN") {
+		t.Errorf("connection refused: err = %v, want an error without the token", err)
+	}
+}
+
+func TestPush5xxIsErrServer(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "git-receive-pack") {
+			http.Error(w, "boom", http.StatusServiceUnavailable)
+			return
+		}
+		f.srv.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer proxy.Close()
+	r, err := Open(ctx, proxy.URL+"/proj.git", NewCache(64<<20, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Save(ctx, "main", f.head(t), "m", Author{Name: "a", Email: "a@x"}, map[string][]byte{"q": []byte("q")}); !errors.Is(err, ErrServer) {
+		t.Fatalf("push 503 err = %v, want ErrServer", err)
+	}
+}
+
+func TestHTTPStatusErrors(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		hdr    string
+		want   error
+	}{
+		{http.StatusTooManyRequests, "", ErrRateLimited},
+		{http.StatusForbidden, "X-RateLimit-Remaining", ErrRateLimited},
+		{http.StatusBadGateway, "", ErrServer},
+		{http.StatusServiceUnavailable, "", ErrServer},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tc.hdr != "" {
+				w.Header().Set(tc.hdr, "0")
+			}
+			http.Error(w, "upstream down", tc.status)
+		}))
+		u := strings.Replace(srv.URL, "http://", "http://user:s3cret@", 1) + "/o/r"
+		_, err := Open(context.Background(), u, NewCache(0, true), BasicAuth("bot", "t0ken"))
+		srv.Close()
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("status %d: err = %v, want %v", tc.status, err, tc.want)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, fmt.Sprint(tc.status)) {
+			t.Errorf("status %d: message hides the status: %q", tc.status, msg)
+		}
+		for _, leak := range []string{"s3cret", "t0ken", "127.0.0.1"} {
+			if strings.Contains(msg, leak) {
+				t.Errorf("status %d: message leaks %q: %q", tc.status, leak, msg)
+			}
+		}
+	}
+}
