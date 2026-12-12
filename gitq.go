@@ -252,7 +252,8 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 //
 // If the files leave expectedSHA's tree unchanged (same content, or deleting
 // paths that do not exist), Save creates and pushes nothing and returns
-// expectedSHA, after checking the branch is still there (ErrConflict if not).
+// expectedSHA itself, after checking the branch is still there (ErrConflict
+// if not). A result equal to expectedSHA therefore means nothing was committed.
 // With expectedSHA "" it always commits, so an empty files map makes the
 // empty first commit of an empty repo.
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
