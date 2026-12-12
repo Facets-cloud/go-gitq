@@ -26,6 +26,10 @@ newSHA, err := repo.Save(ctx, "main", sha, "update config", gitq.Author{Name: "B
 		"old.txt":         nil, // delete
 	})
 if errors.Is(err, gitq.ErrConflict) { /* branch moved; re-read and retry */ }
+
+// Rebuild a branch you own from main's tip, discarding whatever is on it
+// (git push +HEAD:refs/heads/sync).
+syncSHA, err := repo.SaveForce(ctx, "sync", sha, "sync from registry", author, files)
 ```
 
 The cache is required, and it is the only place fetched data lives: file

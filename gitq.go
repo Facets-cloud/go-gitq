@@ -257,5 +257,17 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 // With expectedSHA "" it always commits, so an empty files map makes the
 // empty first commit of an empty repo.
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
-	return r.r.save(ctx, branch, expectedSHA, message, author, files)
+	return r.r.save(ctx, branch, expectedSHA, message, author, files, false)
+}
+
+// SaveForce is Save that replaces the branch instead of extending it, like
+// `git push +HEAD:refs/heads/<branch>`: it commits files on top of baseSHA
+// ("" = a root commit holding only files) and points branch at that commit
+// whatever the branch points at now (creating it if missing), discarding
+// commits that are only on the branch. Use it for branches one writer owns
+// and rewrites from scratch, e.g. a sync branch rebuilt from the default
+// branch's tip. It returns ErrConflict only if the branch moves during the
+// push itself; a server that forbids non-fast-forward updates rejects it.
+func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte) (string, error) {
+	return r.r.save(ctx, branch, baseSHA, message, author, files, true)
 }
