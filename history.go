@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/facets-cloud/go-gitq/internal/object"
 )
@@ -95,13 +96,7 @@ func (r *repo) getHistory(ctx context.Context, ref, p string, limit int) ([]Comm
 			}
 		}
 		if show {
-			out = append(out, Commit{
-				SHA:     it.h.String(),
-				Author:  it.c.Author.Name,
-				Email:   it.c.Author.Email,
-				Date:    it.c.Author.When,
-				Message: strings.TrimRight(it.c.Message, "\n"),
-			})
+			out = append(out, toCommit(it.h, it.c))
 		}
 		for i, ph := range it.c.Parents {
 			if !slices.Contains(follow, ph) || seen[ph] {
@@ -109,6 +104,144 @@ func (r *repo) getHistory(ctx context.Context, ref, p string, limit int) ([]Comm
 			}
 			seen[ph] = true
 			push(ph, parents[i])
+		}
+	}
+	return out, nil
+}
+
+func toCommit(h object.Hash, c *object.Commit) Commit {
+	out := Commit{
+		SHA:     h.String(),
+		Author:  c.Author.Name,
+		Email:   c.Author.Email,
+		Date:    c.Author.When,
+		Message: strings.TrimRight(c.Message, "\n"),
+	}
+	if len(c.Parents) > 0 {
+		out.Parents = make([]string, len(c.Parents))
+		for i, p := range c.Parents {
+			out.Parents[i] = p.String()
+		}
+	}
+	return out
+}
+
+// rangeSlop is how many all-uninteresting commits getRange pops past the
+// point it could stop, to tolerate clock skew; git's SLOP.
+const rangeSlop = 5
+
+// getRange walks `git log from..to` the way git's limit_list does: one queue,
+// newest committer date first, holding commits reachable from to and, marked
+// uninteresting, from from. An uninteresting commit marks its ancestors
+// uninteresting, including ones already walked. The walk stops once the queue
+// holds only uninteresting commits no newer than the last interesting one
+// (after rangeSlop more), and the interesting commits not marked since are the
+// answer, in walk order.
+//
+// With fromRef "" nothing is uninteresting, so this is `git log toRef`: the
+// getHistory walk, which stops at limit.
+func (r *repo) getRange(ctx context.Context, fromRef, toRef string, limit int) ([]Commit, error) {
+	if fromRef == "" {
+		return r.getHistory(ctx, toRef, "", limit)
+	}
+	var (
+		q       histQueue
+		seq     int
+		seen    = map[object.Hash]bool{}
+		uninter = map[object.Hash]bool{}
+		parents = map[object.Hash][]object.Hash{} // of walked commits
+	)
+	push := func(h object.Hash, c *object.Commit) {
+		seen[h] = true
+		heap.Push(&q, histItem{h: h, c: c, seq: seq})
+		seq++
+	}
+	start := func(ref string, bad bool) error {
+		h, err := r.resolve(ctx, ref)
+		if err != nil {
+			return err
+		}
+		c, err := r.historyCommit(ctx, h)
+		if err != nil {
+			return err
+		}
+		if bad {
+			uninter[h] = true
+		}
+		if !seen[h] {
+			push(h, c)
+		}
+		return nil
+	}
+	if err := start(toRef, false); err != nil {
+		return nil, err
+	}
+	if fromRef != "" {
+		if err := start(fromRef, true); err != nil {
+			return nil, err
+		}
+	}
+	// markParents marks h's ancestors uninteresting, as far as they were walked.
+	markParents := func(h object.Hash) {
+		stack := append([]object.Hash(nil), parents[h]...)
+		for len(stack) > 0 {
+			p := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if uninter[p] {
+				continue
+			}
+			uninter[p] = true
+			stack = append(stack, parents[p]...)
+		}
+	}
+	var (
+		walked []histItem
+		last   time.Time // committer date of the last interesting commit
+		slop   = rangeSlop
+	)
+	for q.Len() > 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		it := heap.Pop(&q).(histItem)
+		parents[it.h] = it.c.Parents
+		if uninter[it.h] {
+			markParents(it.h)
+		}
+		for _, ph := range it.c.Parents {
+			if seen[ph] {
+				continue
+			}
+			pc, err := r.historyCommit(ctx, ph)
+			if err != nil {
+				return nil, err
+			}
+			push(ph, pc)
+		}
+		if !uninter[it.h] {
+			walked = append(walked, it)
+			last = it.c.Committer.When
+			continue
+		}
+		if q.Len() == 0 {
+			break
+		}
+		// git's still_interesting: not done while the last interesting commit is
+		// no newer than the queue's newest, or the queue has an interesting one.
+		if !last.IsZero() && !last.After(q[0].c.Committer.When) ||
+			slices.ContainsFunc(q, func(x histItem) bool { return !uninter[x.h] }) {
+			slop = rangeSlop
+		} else if slop--; slop == 0 {
+			break
+		}
+	}
+	var out []Commit
+	for _, it := range walked {
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+		if !uninter[it.h] {
+			out = append(out, toCommit(it.h, it.c))
 		}
 	}
 	return out, nil

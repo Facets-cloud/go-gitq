@@ -3,9 +3,11 @@ package wire
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -18,7 +20,8 @@ func (c *Client) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
-// do sends a request and maps error statuses. On success the caller owns
+// do sends a request and maps error statuses. Errors name the request path,
+// never the repository URL, so they carry no credentials. On success the caller owns
 // resp.Body and must close it via closeBody.
 func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr map[string]string) (*http.Response, error) {
 	var rd io.Reader
@@ -40,6 +43,11 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr m
 	}
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
+		// net/http names the URL, userinfo (a token in the username) included.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			ue.URL = path
+		}
 		return nil, err
 	}
 	if resp.StatusCode/100 == 2 {
@@ -50,13 +58,16 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr m
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests,
 		resp.StatusCode == http.StatusForbidden && isRateLimited(resp):
-		return nil, fmt.Errorf("%w: %s %s: %s", ErrRateLimited, method, req.URL.Redacted(), resp.Status)
+		return nil, fmt.Errorf("%w: %s %s: %s", ErrRateLimited, method, path, resp.Status)
 	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
-		return nil, fmt.Errorf("%w: %s %s: %s", ErrAuth, method, req.URL.Redacted(), resp.Status)
+		return nil, fmt.Errorf("%w: %s %s: %s", ErrAuth, method, path, resp.Status)
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("%w: %s %s", ErrNotFound, method, req.URL.Redacted())
+		return nil, fmt.Errorf("%w: %s %s", ErrNotFound, method, path)
+	case resp.StatusCode >= 500:
+		return nil, fmt.Errorf("%w: %s %s: %s: %s", ErrServer, method, path, resp.Status,
+			strings.TrimSpace(string(snippet)))
 	}
-	return nil, fmt.Errorf("wire: %s %s: %s: %s", method, req.URL.Redacted(), resp.Status,
+	return nil, fmt.Errorf("wire: %s %s: %s: %s", method, path, resp.Status,
 		strings.TrimSpace(string(snippet)))
 }
 

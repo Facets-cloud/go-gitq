@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	// ErrNotFound: the ref, file or directory does not exist.
+	// ErrNotFound: the ref, commit, file or directory does not exist.
 	ErrNotFound = errors.New("gitq: not found")
 	// ErrConflict: Save's branch is no longer at the expected SHA.
 	ErrConflict = errors.New("gitq: branch moved")
@@ -30,6 +30,10 @@ var (
 	// ErrTooLarge: the server sent more than MaxFileSize, MaxFetchSize or
 	// MaxRefsSize allow.
 	ErrTooLarge = errors.New("gitq: response exceeds size limit")
+	// ErrRateLimited: the server is rate limiting (429, or 403 with rate-limit headers).
+	ErrRateLimited = errors.New("gitq: rate limited")
+	// ErrServer: the server failed (HTTP 5xx); the status is in the message.
+	ErrServer = errors.New("gitq: server error")
 )
 
 // File is one file in a listing.
@@ -39,9 +43,10 @@ type File struct {
 	Mode uint32 // git mode: 0o100644, 0o100755, 0o120000 (symlink)
 }
 
-// Commit is one entry of a file's history.
+// Commit is one entry of a history.
 type Commit struct {
 	SHA     string
+	Parents []string // parent SHAs, first parent first; none for a root commit
 	Author  string
 	Email   string
 	Date    time.Time
@@ -249,6 +254,19 @@ func (r *Repo) GetHistory(ctx context.Context, ref, path string, limit int) ([]C
 	return r.r.getHistory(ctx, ref, path, limit)
 }
 
+// GetRange returns up to limit commits reachable from toRef but not from
+// fromRef, newest first: the same commits, in the same order, as
+// `git log -n limit fromRef..toRef`. fromRef "" means every commit reachable
+// from toRef. GetChanges(c.Parents[0], c.SHA) gives what one commit changed.
+//
+// Cost: with fromRef "" the walk stops after limit commits, like GetHistory.
+// With fromRef set, limit only trims the result: the walk fetches every commit
+// in the range plus fromRef's side down to the merge base, as git does to
+// know which commits are excluded.
+func (r *Repo) GetRange(ctx context.Context, fromRef, toRef string, limit int) ([]Commit, error) {
+	return r.r.getRange(ctx, fromRef, toRef, limit)
+}
+
 // GetChanges returns files that differ between fromRef and toRef.
 func (r *Repo) GetChanges(ctx context.Context, fromRef, toRef string) ([]Change, error) {
 	return r.r.getChanges(ctx, fromRef, toRef)
@@ -264,6 +282,25 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 // that path. expectedSHA is the commit the branch must currently point at; ""
 // creates the branch (or the first commit of an empty repo). If the branch
 // moved, Save returns ErrConflict. It returns the new commit SHA.
+//
+// If the files leave expectedSHA's tree unchanged (same content, or deleting
+// paths that do not exist), Save creates and pushes nothing and returns
+// expectedSHA itself, after checking the branch is still there (ErrConflict
+// if not). A result equal to expectedSHA therefore means nothing was committed.
+// With expectedSHA "" it always commits, so an empty files map makes the
+// empty first commit of an empty repo.
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
-	return r.r.save(ctx, branch, expectedSHA, message, author, files)
+	return r.r.save(ctx, branch, expectedSHA, message, author, files, false)
+}
+
+// SaveForce is Save that replaces the branch instead of extending it, like
+// `git push +HEAD:refs/heads/<branch>`: it commits files on top of baseSHA
+// ("" = a root commit holding only files) and points branch at that commit
+// whatever the branch points at now (creating it if missing), discarding
+// commits that are only on the branch. Use it for branches one writer owns
+// and rewrites from scratch, e.g. a sync branch rebuilt from the default
+// branch's tip. It returns ErrConflict only if the branch moves during the
+// push itself; a server that forbids non-fast-forward updates rejects it.
+func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte) (string, error) {
+	return r.r.save(ctx, branch, baseSHA, message, author, files, true)
 }

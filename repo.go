@@ -131,7 +131,7 @@ func mapErr(err error) error {
 	switch {
 	case errors.Is(err, wire.ErrAuth):
 		return fmt.Errorf("%w: %w", ErrAuth, err)
-	case errors.Is(err, wire.ErrNotFound):
+	case errors.Is(err, wire.ErrNotFound), errors.Is(err, wire.ErrNoObject):
 		return fmt.Errorf("%w: %w", ErrNotFound, err)
 	case errors.Is(err, wire.ErrUnsupported):
 		return fmt.Errorf("%w: %w", ErrUnsupported, err)
@@ -139,6 +139,10 @@ func mapErr(err error) error {
 		return fmt.Errorf("%w: %w", ErrConflict, err)
 	case errors.Is(err, wire.ErrTooLarge), errors.Is(err, pack.ErrTooLarge):
 		return fmt.Errorf("%w: %w", ErrTooLarge, err)
+	case errors.Is(err, wire.ErrRateLimited):
+		return fmt.Errorf("%w: %w", ErrRateLimited, err)
+	case errors.Is(err, wire.ErrServer):
+		return fmt.Errorf("%w: %w", ErrServer, err)
 	}
 	return err
 }
@@ -177,7 +181,7 @@ func parseTree(h object.Hash, o object.Object) ([]object.TreeEntry, error) {
 
 func parseCommit(h object.Hash, o object.Object) (*object.Commit, error) {
 	if o.Type != object.TypeCommit {
-		return nil, fmt.Errorf("gitq: %s is not a commit", h)
+		return nil, notFound("%s is not a commit", h)
 	}
 	c, err := object.ParseCommit(o.Data)
 	if err != nil {
