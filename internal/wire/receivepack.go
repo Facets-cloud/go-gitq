@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/facets-cloud/go-gitq/internal/object"
@@ -78,7 +79,12 @@ func (c *Client) push(ctx context.Context, updates []RefUpdate, pack []byte) err
 		return err
 	}
 	allDeletes := true
-	for _, u := range updates {
+	updates = slices.Clone(updates)
+	for i := range updates {
+		u := &updates[i]
+		if u.Force {
+			u.Old = adv.refs[u.Name]
+		}
 		if adv.refs[u.Name] != u.Old {
 			return fmt.Errorf("%w: %s is at %s, expected %s", ErrStale, u.Name,
 				hexOf(adv.refs[u.Name]), hexOf(u.Old))
@@ -192,7 +198,8 @@ func parseReport(pr *pktReader, updates []RefUpdate) error {
 			ref, reason, _ := strings.Cut(rest, " ")
 			seen[ref] = true
 			if firstErr == nil {
-				firstErr = ngError(ref, reason)
+				i := slices.IndexFunc(updates, func(u RefUpdate) bool { return u.Name == ref })
+				firstErr = ngError(ref, reason, i >= 0 && updates[i].Force)
 			}
 			continue
 		}
@@ -209,8 +216,13 @@ func parseReport(pr *pktReader, updates []RefUpdate) error {
 	return nil
 }
 
-func ngError(ref, reason string) error {
+// ngError maps a rejected update. A forced update rejected as non-fast-forward
+// hit a server rule against rewrites, which retrying cannot fix.
+func ngError(ref, reason string, force bool) error {
 	r := strings.ToLower(reason)
+	if force && strings.Contains(r, "non-fast-forward") {
+		return &RejectedError{Ref: ref, Reason: reason}
+	}
 	for _, s := range []string{"non-fast-forward", "fetch first", "stale info",
 		"failed to lock", "cannot lock ref", "but expected", "already exists"} {
 		if strings.Contains(r, s) {

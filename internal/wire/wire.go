@@ -19,6 +19,9 @@ var (
 	ErrStale       = errors.New("wire: ref moved since expected old value")
 	ErrRateLimited = errors.New("wire: rate limited")
 	ErrTooLarge    = errors.New("wire: response exceeds size limit")
+	ErrServer      = errors.New("wire: server error")
+	// ErrNoObject: the server does not have an object asked for by id.
+	ErrNoObject = errors.New("wire: no such object")
 )
 
 // RejectedError is a push rejected by the server for a reason other than a stale
@@ -108,12 +111,14 @@ func (c *Client) Fetch(ctx context.Context, req FetchRequest) ([]byte, error) {
 type RefUpdate struct {
 	Name     string      // full ref name, e.g. "refs/heads/main"
 	Old, New object.Hash // Old zero = create, New zero = delete
+	Force    bool        // ignore Old: update from whatever the ref is at now
 }
 
 // Push updates refs via receive-pack (protocol v0/v1 over smart HTTP):
 // GET info/refs?service=git-receive-pack for capabilities, then POST the
 // commands + pack with report-status. Returns ErrStale when the server rejects
-// because the ref is not at Old (non-fast-forward / "fetch first" / stale info),
+// because the ref is not at Old (non-fast-forward / "fetch first" / stale info;
+// for a Force update, only when the ref moves during the push),
 // *RejectedError for other rejections. pack may be nil for deletes.
 func (c *Client) Push(ctx context.Context, updates []RefUpdate, pack []byte) error {
 	return c.push(ctx, updates, pack)

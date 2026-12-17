@@ -17,6 +17,7 @@ many, _  := repo.GetContents(ctx, sha, []string{"go.mod", "main.go"})
 files, _ := repo.ListFiles(ctx, sha, "internal/command")   // File{Path, SHA, Mode}
 log, _   := repo.GetHistory(ctx, sha, "internal/command/apply.go", 10)
 diff, _  := repo.GetChanges(ctx, "v1.9.0", "main")         // Change{Status A|M|D, Path}
+new, _   := repo.GetRange(ctx, lastSynced, "main", 0)      // git log lastSynced..main; Commit.Parents
 _         = repo.Download(ctx, sha, "internal/command", w) // tar
 branches, _ := repo.ListBranches(ctx)
 
@@ -27,6 +28,10 @@ newSHA, err := repo.Save(ctx, "main", sha, "update config", gitq.Author{Name: "B
 	})
 if errors.Is(err, gitq.ErrConflict) { /* branch moved; re-read and retry */ }
 err = repo.CreateBranch(ctx, "feature", sha)  // a branch at an existing commit; ErrConflict if it exists
+
+// Rebuild a branch you own from main's tip, discarding whatever is on it
+// (git push +HEAD:refs/heads/sync).
+syncSHA, err := repo.SaveForce(ctx, "sync", sha, "sync from registry", author, files)
 ```
 
 The cache is required, and it is the only place fetched data lives: file
@@ -38,7 +43,13 @@ by hash, so one cache shared by all repos is safe and dedupes identical files.
 of your largest repo at one commit (a few MB for hashicorp/terraform).
 
 `GetHistory` returns what `git log -n limit ref -- path` returns, including
-across merges.
+across merges. `GetRange` returns what `git log -n limit from..to` returns.
+Each `Commit` lists its `Parents`, so `GetChanges(c.Parents[0], c.SHA)` is
+what that commit changed.
+
+A `Save` that changes nothing (same content, or deleting missing paths)
+creates no commit and pushes nothing; it returns `expectedSHA`, or
+`ErrConflict` if the branch has moved.
 
 A `ref` is a branch, tag or full commit SHA. `File.SHA` changes only when that
 file's content changes, so callers can skip unchanged files cheaply.
@@ -55,6 +66,12 @@ file's content changes, so callers can skip unchanged files cheaply.
   (default 512 MiB) bound what a server can make gitq allocate. Packs are
   decoded as they stream in; sizes are checked before allocating, and exceeding
   a limit fails with `ErrTooLarge`.
+- Errors match with `errors.Is`: `ErrNotFound` (ref, file, or a commit id the
+  server does not have), `ErrConflict`, `ErrAuth`, `ErrRateLimited`,
+  `ErrServer` (HTTP 5xx, status in the message), `ErrTooLarge`,
+  `ErrUnsupported`. Request errors name the request path, never the
+  repository URL, so credentials in the URL (`https://<token>@host/...`) stay
+  out of them.
 - Go 1.24 or later.
 - Not supported: SSH, LFS content, submodule contents, merges, signed commits.
 
