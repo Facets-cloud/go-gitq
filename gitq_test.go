@@ -391,6 +391,59 @@ func TestSave(t *testing.T) {
 	}
 }
 
+func TestCreateBranch(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	r := f.repo
+	head := f.head(t)
+
+	if err := r.CreateBranch(ctx, "feature", head); err != nil {
+		t.Fatal(err)
+	}
+	if got := gittest.Git(t, f.bare, "rev-parse", "refs/heads/feature"); got != head+"\n" {
+		t.Fatalf("feature = %q, want %s", got, head)
+	}
+	if got, err := r.GetSHA(ctx, "feature"); err != nil || got != head {
+		t.Fatalf("GetSHA(feature) = %s, %v", got, err)
+	}
+	gittest.Git(t, f.bare, "fsck", "--strict")
+
+	// An existing branch is left alone.
+	if err := r.CreateBranch(ctx, "main", head); !errors.Is(err, ErrConflict) {
+		t.Fatalf("existing branch err = %v, want ErrConflict", err)
+	}
+	if err := r.CreateBranch(ctx, "refs/heads/feature", head); !errors.Is(err, ErrConflict) {
+		t.Fatalf("recreate err = %v, want ErrConflict", err)
+	}
+
+	// A commit the server does not have, and bad input, push nothing.
+	if err := r.CreateBranch(ctx, "ghost", strings.Repeat("ab", 20)); err == nil {
+		t.Fatal("unknown commit: no error")
+	}
+	if err := r.CreateBranch(ctx, "bad", "not-a-sha"); err == nil {
+		t.Fatal("bad sha: no error")
+	}
+	if err := r.CreateBranch(ctx, "", head); err == nil {
+		t.Fatal("empty branch: no error")
+	}
+	if got := gittest.Git(t, f.bare, "for-each-ref", "--format=%(refname)", "refs/heads/ghost", "refs/heads/bad"); got != "" {
+		t.Fatalf("refs created: %q", got)
+	}
+
+	// A branch with a slash, then a Save on top of it.
+	if err := r.CreateBranch(ctx, "team/x", head); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := r.Save(ctx, "team/x", head, "on the new branch", Author{Name: "a", Email: "a@example.com"},
+		map[string][]byte{"new.txt": []byte("n\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := gittest.Git(t, f.bare, "log", "-1", "--format=%P", "team/x"); got != head+"\n" {
+		t.Fatalf("parent = %q, want %s (save %s)", got, head, sha)
+	}
+}
+
 func TestSaveEmptyRepo(t *testing.T) {
 	ctx := context.Background()
 	srv := gittest.NewServer(t)
