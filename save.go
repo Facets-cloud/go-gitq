@@ -122,9 +122,9 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 // save commits files on top of expectedSHA ("" = a root commit) and points
 // branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
 func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool) (string, error) {
-	branch = strings.TrimPrefix(branch, "refs/heads/")
-	if branch == "" {
-		return "", errors.New("gitq: empty branch name")
+	branch, err := branchName(branch)
+	if err != nil {
+		return "", err
 	}
 	edits, err := buildEdits(files)
 	if err != nil {
@@ -186,6 +186,11 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		r.forgetRef(branch)
 		var rej *wire.RejectedError
 		if errors.As(err, &rej) {
+			if !force {
+				if cerr := r.moved(ctx, branch, parent); cerr != nil {
+					return "", cerr
+				}
+			}
 			return "", fmt.Errorf("gitq: push to %s rejected: %w", branch, err)
 		}
 		return "", mapErr(err)
@@ -200,10 +205,36 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 	return ch.String(), nil
 }
 
-func (r *repo) createBranch(ctx context.Context, branch, sha string) error {
+// branchName is branch without refs/heads/. Control characters and spaces are
+// refused here because they would change the push command itself (a NUL ends
+// the ref name); the server checks git's other naming rules.
+func branchName(branch string) (string, error) {
 	branch = strings.TrimPrefix(branch, "refs/heads/")
 	if branch == "" {
-		return errors.New("gitq: empty branch name")
+		return "", errors.New("gitq: empty branch name")
+	}
+	if strings.ContainsFunc(branch, func(c rune) bool { return c <= ' ' || c == 0x7f }) {
+		return "", fmt.Errorf("gitq: invalid branch name %q", branch)
+	}
+	return branch, nil
+}
+
+// moved returns an ErrConflict if branch is not at want (zero: missing), and
+// nil if it is or that cannot be read. A server that loses the race between its
+// ref check and its update says only "failed to update ref", as it does for
+// other failures, so a rejected push has to look.
+func (r *repo) moved(ctx context.Context, branch string, want object.Hash) error {
+	cur, err := r.lsRef(ctx, "refs/heads/"+branch)
+	if err != nil && !errors.Is(err, ErrNotFound) || cur == want {
+		return nil
+	}
+	return fmt.Errorf("%w: %s is at %s, expected %s", ErrConflict, branch, cur, want)
+}
+
+func (r *repo) createBranch(ctx context.Context, branch, sha string) error {
+	branch, err := branchName(branch)
+	if err != nil {
+		return err
 	}
 	h, err := object.ParseHash(strings.ToLower(sha))
 	if err != nil {
@@ -222,6 +253,9 @@ func (r *repo) createBranch(ctx context.Context, branch, sha string) error {
 	if err != nil {
 		var rej *wire.RejectedError
 		if errors.As(err, &rej) {
+			if cerr := r.moved(ctx, branch, object.ZeroHash); cerr != nil {
+				return cerr
+			}
 			return fmt.Errorf("gitq: creating %s rejected: %w", branch, err)
 		}
 		return mapErr(err)
