@@ -151,3 +151,18 @@ func sha1Of(b []byte) []byte {
 	s := sha1.Sum(b)
 	return s[:]
 }
+
+// Empty objects cost memory too: a pack of them must hit MaxTotal.
+func TestDecodeMaxTotalCountsEmptyObjects(t *testing.T) {
+	var p rawPack
+	for range 8192 {
+		p.entry(byte(object.TypeBlob), 0, nil, nil)
+	}
+	raw := p.bytes()
+	if _, err := DecodeLimited(bytes.NewReader(raw), nil, Limits{MaxTotal: 1 << 20}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a %d-byte pack of 8192 empty objects: err = %v, want ErrTooLarge", len(raw), err)
+	}
+	if _, err := DecodeLimited(bytes.NewReader(raw), nil, Limits{MaxTotal: 2 << 20}); err != nil {
+		t.Fatalf("within limits: %v", err)
+	}
+}

@@ -135,8 +135,9 @@ func AuthFunc(fn func(req *http.Request) error) Option {
 func MaxFileSize(n int64) Option { return func(c *config) { c.maxFile = n } }
 
 // MaxFetchSize caps one fetch from the server: both the bytes received and the
-// memory its objects decode into. A larger response fails the call with
-// ErrTooLarge. Default 512 MiB. Up to 4 fetches run at once per call.
+// memory its objects decode into (their sizes plus 256 bytes each). A larger
+// response fails the call with ErrTooLarge. Default 512 MiB. Up to 4 fetches
+// run at once per call.
 func MaxFetchSize(n int64) Option { return func(c *config) { c.maxFetch = n } }
 
 // MaxRefsSize caps the bytes read from each response that lists refs or
@@ -308,8 +309,8 @@ func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, a
 // CreateBranch creates branch pointing at sha, a commit already in the
 // repository, without making a commit. If the branch already exists it returns
 // ErrConflict and changes nothing. If sha is not a commit the server has, it
-// returns an error (the server's, as Save does for an unknown expectedSHA) and
-// pushes nothing.
+// returns ErrNotFound and pushes nothing; if the commit is only in a Cache
+// shared with another repository, the server rejects the push.
 func (r *Repo) CreateBranch(ctx context.Context, branch, sha string) error {
 	return r.r.createBranch(ctx, branch, sha)
 }
