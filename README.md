@@ -61,10 +61,11 @@ file's content changes, so callers can skip unchanged files cheaply.
 - Auth: `gitq.Token(tok)`, `gitq.BasicAuth(user, pass)`, or
   `gitq.AuthFunc(func(*http.Request) error)`, called on every request, for
   tokens that rotate (GitHub App installation tokens).
-- Memory: `gitq.MaxFileSize(n)` (default 100 MiB) and `gitq.MaxFetchSize(n)`
-  (default 512 MiB) bound what a server can make gitq allocate. Packs are
-  decoded as they stream in; sizes are checked before allocating, and exceeding
-  a limit fails with `ErrTooLarge`.
+- Memory: `gitq.MaxFileSize(n)` (default 100 MiB), `gitq.MaxFetchSize(n)`
+  (default 512 MiB) and `gitq.MaxRefsSize(n)` (default 16 MiB, for the
+  capability advertisement, ls-refs answers and push responses) bound what a
+  server can make gitq allocate. Packs are decoded as they stream in; sizes are
+  checked before allocating, and exceeding a limit fails with `ErrTooLarge`.
 - Errors match with `errors.Is`: `ErrNotFound` (ref, file, or a commit id the
   server does not have), `ErrConflict`, `ErrAuth`, `ErrRateLimited`,
   `ErrServer` (HTTP 5xx, status in the message), `ErrTooLarge`,
