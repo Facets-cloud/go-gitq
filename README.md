@@ -51,6 +51,21 @@ A `Save` that changes nothing (same content, or deleting missing paths)
 creates no commit and pushes nothing; it returns `expectedSHA`, or
 `ErrConflict` if the branch has moved.
 
+`Watch` reports branches being created, moved or deleted, so callers need no
+polling loop of their own:
+
+```go
+err := repo.Watch(ctx, []string{"main"}, func(e gitq.Event) error { // no names = every branch
+	log.Printf("%s: %s -> %s", e.Branch, e.OldSHA, e.NewSHA) // "" = did not exist / deleted
+	return nil
+}, gitq.WatchFrom(map[string]string{"main": lastSeen})) // optional: resume after a restart
+```
+
+Git servers do not push changes to clients, so `Watch` checks every 10 seconds
+(`WatchInterval`) with one small request for all the branches. It retries
+network, 5xx and rate-limit errors with growing waits (`WatchOnError` sees them)
+and returns on `ErrAuth`, `ErrNotFound` and `ErrTooLarge`.
+
 A `ref` is a branch, tag or full commit SHA. `File.SHA` changes only when that
 file's content changes, so callers can skip unchanged files cheaply.
 
@@ -80,6 +95,7 @@ file's content changes, so callers can skip unchanged files cheaply.
 
 ```
 gitq.go, repo.go      public API and its implementation
+watch.go              Watch: branch changes, by polling
 internal/wire         smart-HTTP client: ls-refs, fetch (v2), push (receive-pack)
 internal/pack         packfile decode (incl. deltas) and encode
 internal/object       commit/tree/blob encoding and hashing

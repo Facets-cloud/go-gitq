@@ -313,3 +313,25 @@ func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, a
 func (r *Repo) CreateBranch(ctx context.Context, branch, sha string) error {
 	return r.r.createBranch(ctx, branch, sha)
 }
+
+// Watch calls fn for each change to branches (none = every branch, including
+// ones created later) until ctx ends or fn returns an error, and returns that
+// error. Git servers do not announce changes, so Watch asks for the branches'
+// commits every WatchInterval, in one small request however many are watched.
+//
+// The first check only records where the branches are; use WatchFrom to start
+// from known commits, such as the last NewSHA handled before a restart. fn runs
+// on Watch's goroutine, one event at a time, and the next check waits for it.
+//
+// An Event is the difference between two checks: several pushes in between are
+// one Event, and a branch created and deleted in between is not seen. For the
+// commits, use GetRange(OldSHA, NewSHA); after a force push OldSHA may no longer
+// be on the branch.
+//
+// Failed checks (network, ErrServer, ErrRateLimited) are retried with growing
+// waits of up to 5 minutes, and reported to WatchOnError. ErrAuth, ErrNotFound
+// (the repository is gone) and ErrTooLarge end the watch. With RefTTL, a
+// reported branch is resolved afresh on its next use.
+func (r *Repo) Watch(ctx context.Context, branches []string, fn func(Event) error, opts ...WatchOption) error {
+	return r.r.watch(ctx, branches, fn, opts)
+}
