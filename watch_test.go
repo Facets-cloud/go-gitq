@@ -239,3 +239,55 @@ func TestWatchDelay(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchTrigger(t *testing.T) {
+	f := newWatchFixture(t)
+	head, old := f.head(t), f.parent(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	events, trigger := make(chan Event, 10), make(chan struct{}, 1)
+	before := f.checks.Load()
+	go func() {
+		_ = f.proxied.Watch(ctx, []string{"main"}, func(e Event) error { events <- e; return nil },
+			WatchInterval(time.Hour), WatchTrigger(trigger), WatchFrom(map[string]string{"main": head}))
+	}()
+	waitFor(t, func() bool { return f.checks.Load() > before })
+
+	// The interval never comes round here: only the signals cause checks.
+	f.setBranch(t, "main", old)
+	trigger <- struct{}{}
+	wantEvent(t, events, Event{Branch: "main", OldSHA: head, NewSHA: old})
+	f.setBranch(t, "main", head)
+	trigger <- struct{}{}
+	wantEvent(t, events, Event{Branch: "main", OldSHA: old, NewSHA: head})
+
+	// Closing the channel must not turn into a busy loop.
+	close(trigger)
+	time.Sleep(50 * time.Millisecond)
+	n := f.checks.Load()
+	time.Sleep(150 * time.Millisecond)
+	if got := f.checks.Load(); got != n {
+		t.Errorf("%d checks after the channel was closed", got-n)
+	}
+}
+
+func TestWatchTriggerWaitsOutRateLimit(t *testing.T) {
+	f := newWatchFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	trigger, errs := make(chan struct{}, 1), make(chan error, 100)
+	f.status.Store(http.StatusTooManyRequests)
+	go func() {
+		_ = f.proxied.Watch(ctx, nil, func(Event) error { return nil },
+			WatchInterval(10*time.Millisecond), WatchTrigger(trigger), WatchOnError(func(err error) { errs <- err }))
+	}()
+	if err := <-errs; !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("got %v, want ErrRateLimited", err)
+	}
+	trigger <- struct{}{}
+	select {
+	case err := <-errs:
+		t.Errorf("a signal caused a check while rate limited: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+}

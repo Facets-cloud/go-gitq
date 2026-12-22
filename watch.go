@@ -32,6 +32,7 @@ type watchConfig struct {
 	from     map[string]string
 	hasFrom  bool
 	onError  func(error)
+	trigger  <-chan struct{}
 }
 
 // WatchInterval sets the time between checks. Default 10 seconds.
@@ -53,6 +54,22 @@ func WatchFrom(shas map[string]string) WatchOption {
 
 // WatchOnError sets a function called with each error Watch is about to retry.
 func WatchOnError(fn func(error)) WatchOption { return func(c *watchConfig) { c.onError = fn } }
+
+// WatchTrigger makes Watch check at once each time it receives from ch, on top
+// of its regular checks. Use it when something else can tell that the
+// repository changed: a webhook, a message queue, the program that pushed.
+//
+// Signal after the push, without blocking, on a channel with a buffer of one:
+//
+//	select {
+//	case ch <- struct{}{}:
+//	default: // a check is already due
+//	}
+//
+// A signal sent during a check causes one more check, so no change is missed.
+// Signals are held back while the server is rate limiting. Closing ch leaves
+// only the regular checks.
+func WatchTrigger(ch <-chan struct{}) WatchOption { return func(c *watchConfig) { c.trigger = ch } }
 
 func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) error, opts []WatchOption) error {
 	cfg := watchConfig{interval: defaultWatchInterval}
@@ -128,14 +145,27 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 		}
 
 		// Up to 10% extra, so that many watchers do not check in step.
-		d := watchDelay(cfg.interval, failures, errors.Is(err, ErrRateLimited))
+		limited := errors.Is(err, ErrRateLimited)
+		d := watchDelay(cfg.interval, failures, limited)
 		t := time.NewTimer(d + rand.N(d/10+1))
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return ctx.Err()
-		case <-t.C:
+		trigger := cfg.trigger
+		if limited {
+			trigger = nil
 		}
+		for wait := true; wait; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return ctx.Err()
+			case <-t.C:
+				wait = false
+			case _, ok := <-trigger:
+				if wait = !ok; !ok {
+					cfg.trigger, trigger = nil, nil // closed: it would fire forever
+				}
+			}
+		}
+		t.Stop()
 	}
 }
 

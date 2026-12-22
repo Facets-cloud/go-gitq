@@ -66,6 +66,10 @@ Git servers do not push changes to clients, so `Watch` checks every 10 seconds
 network, 5xx and rate-limit errors with growing waits (`WatchOnError` sees them)
 and returns on `ErrAuth`, `ErrNotFound` and `ErrTooLarge`.
 
+If something else can tell that the repository changed (a webhook, a queue, the
+program that pushed), pass a channel with `WatchTrigger`: each signal makes
+`Watch` check at once, and the regular checks remain as a safety net.
+
 A `ref` is a branch, tag or full commit SHA. `File.SHA` changes only when that
 file's content changes, so callers can skip unchanged files cheaply.
 
@@ -95,7 +99,7 @@ file's content changes, so callers can skip unchanged files cheaply.
 
 ```
 gitq.go, repo.go      public API and its implementation
-watch.go              Watch: branch changes, by polling
+watch.go              Watch: branch changes, by polling or on a signal
 internal/wire         smart-HTTP client: ls-refs, fetch (v2), push (receive-pack)
 internal/pack         packfile decode (incl. deltas) and encode
 internal/object       commit/tree/blob encoding and hashing
