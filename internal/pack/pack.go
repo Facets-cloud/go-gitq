@@ -42,9 +42,14 @@ type Limits struct {
 	// MaxObject is the largest object (or delta) size accepted, checked against
 	// the size declared in the pack before anything is allocated.
 	MaxObject int64
-	// MaxTotal caps the sum of all inflated objects and delta results.
+	// MaxTotal caps the sum of all inflated objects and delta results, each
+	// counted as perObject bytes more than its size.
 	MaxTotal int64
 }
+
+// perObject is what one object costs in bookkeeping whatever its size. Without
+// it a pack of millions of empty objects, 9 bytes each, counts as nothing.
+const perObject = 256
 
 // ErrTooLarge is returned when a pack exceeds Limits.
 var ErrTooLarge = errors.New("pack: exceeds size limit")
@@ -67,7 +72,7 @@ func DecodeLimited(r io.Reader, lookup Lookup, lim Limits) (map[object.Hash]obje
 		if lim.MaxObject > 0 && n > uint64(lim.MaxObject) {
 			return fmt.Errorf("%w: object of %d bytes, limit %d", ErrTooLarge, n, lim.MaxObject)
 		}
-		total += int64(n)
+		total += int64(n) + perObject
 		if lim.MaxTotal > 0 && total > lim.MaxTotal {
 			return fmt.Errorf("%w: more than %d bytes of objects", ErrTooLarge, lim.MaxTotal)
 		}

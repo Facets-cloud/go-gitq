@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -441,6 +442,74 @@ func TestCreateBranch(t *testing.T) {
 	}
 	if got := gittest.Git(t, f.bare, "log", "-1", "--format=%P", "team/x"); got != head+"\n" {
 		t.Fatalf("parent = %q, want %s (save %s)", got, head, sha)
+	}
+}
+
+// TestLostRaceIsConflict: the branch changes after the server advertised its
+// refs and before it applies the push. git then says only "failed to update
+// ref"; the caller must still get ErrConflict, and the other write must stay.
+func TestLostRaceIsConflict(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	head := f.head(t)
+	other := strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", head+"^"))
+	var before func()
+	r, err := Open(ctx, f.url, NewCache(64<<20, true), HTTPClient(&http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		if before != nil && req.Method == "POST" && strings.HasSuffix(req.URL.Path, "/git-receive-pack") {
+			before()
+		}
+		return http.DefaultTransport.RoundTrip(req)
+	})}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(branch string) string {
+		return strings.TrimSpace(gittest.Git(t, f.bare, "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch))
+	}
+
+	before = func() { gittest.Git(t, f.bare, "update-ref", "refs/heads/race", other) }
+	if err := r.CreateBranch(ctx, "race", head); !errors.Is(err, ErrConflict) {
+		t.Errorf("CreateBranch: err = %v, want ErrConflict", err)
+	}
+	if got := at("race"); got != other {
+		t.Errorf("race is at %s, want the other writer's %s", got, other)
+	}
+
+	before = func() { gittest.Git(t, f.bare, "update-ref", "refs/heads/main", other) }
+	_, err = r.Save(ctx, "main", head, "m", Author{Name: "a", Email: "a@example.com"}, map[string][]byte{"q": []byte("q")})
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("Save: err = %v, want ErrConflict", err)
+	}
+	if got := at("main"); got != other {
+		t.Errorf("main is at %s, want the other writer's %s", got, other)
+	}
+
+	// A rejection that is not a race is not a conflict: team cannot be created
+	// beside team/x.
+	before = nil
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/team/x", head)
+	if err := r.CreateBranch(ctx, "team", head); err == nil || errors.Is(err, ErrConflict) {
+		t.Errorf("CreateBranch(team): err = %v, want a rejection that is not ErrConflict", err)
+	}
+}
+
+// TestBranchNameCannotChangeThePush: a NUL ends the ref name in a push command,
+// so "nul\x00..." used to create the branch "nul".
+func TestBranchNameCannotChangeThePush(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	head := f.head(t)
+	refs := gittest.Git(t, f.bare, "for-each-ref")
+	for _, name := range []string{"nul\x00agent=x", "a b", "a\nb", "a\x7fb"} {
+		if err := f.repo.CreateBranch(ctx, name, head); err == nil {
+			t.Errorf("CreateBranch(%q): no error", name)
+		}
+		if _, err := f.repo.Save(ctx, name, "", "m", Author{Name: "a", Email: "a@example.com"}, map[string][]byte{"q": []byte("q")}); err == nil {
+			t.Errorf("Save(%q): no error", name)
+		}
+	}
+	if got := gittest.Git(t, f.bare, "for-each-ref"); got != refs {
+		t.Errorf("refs changed:\n%s\nwant\n%s", got, refs)
 	}
 }
 
