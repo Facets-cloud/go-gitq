@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/facets-cloud/go-gitq/internal/object"
+	"github.com/facets-cloud/go-gitq/internal/wire"
 )
 
 const (
 	defaultWatchInterval = 10 * time.Second
+	maxWatchInterval     = time.Duration(math.MaxInt64 / 2) // leaves room for the jitter
 	maxWatchBackoff      = 5 * time.Minute
 	rateLimitBackoff     = time.Minute     // least wait after ErrRateLimited
 	watchCheckTimeout    = 2 * time.Minute // a hung connection must not end the watch
@@ -35,17 +40,27 @@ type watchConfig struct {
 	trigger  <-chan struct{}
 }
 
-// WatchInterval sets the time between checks. Default 10 seconds.
+// WatchInterval sets the time between checks. Default 10 seconds. Only
+// a signal (see WatchTrigger) causes a check sooner, also after a failed one.
+// With math.MaxInt64 there are no regular checks, only the first one and those
+// that signals cause.
 func WatchInterval(d time.Duration) WatchOption { return func(c *watchConfig) { c.interval = d } }
 
 // WatchFrom starts from the commits the caller last saw (branch name to SHA)
 // instead of the branches' current state, so changes made while nothing was
 // watching are reported by the first check. A watched branch missing from
-// shas, or mapped to "", counts as not existing yet and is reported as created.
+// shas, or mapped to "" or the all-zero SHA, counts as not existing yet and is
+// reported as created. Entries for branches that are not watched are ignored.
+//
+// To resume after a restart, pass WatchFrom from the first run on, with an
+// empty map then: it reports every branch once. Save every Event, deletions
+// (NewSHA "") included, and pass what was saved. Without WatchFrom on the first
+// run, a branch that never moved is never reported, so it is missing from what
+// was saved and the next run reports it as created.
 func WatchFrom(shas map[string]string) WatchOption {
 	from := make(map[string]string, len(shas))
 	for b, sha := range shas {
-		if sha != "" {
+		if sha != "" && sha != object.ZeroHash.String() {
 			from[strings.TrimPrefix(b, "refs/heads/")] = strings.ToLower(sha)
 		}
 	}
@@ -53,6 +68,7 @@ func WatchFrom(shas map[string]string) WatchOption {
 }
 
 // WatchOnError sets a function called with each error Watch is about to retry.
+// Without it those errors are silent, including ones that waiting may not fix.
 func WatchOnError(fn func(error)) WatchOption { return func(c *watchConfig) { c.onError = fn } }
 
 // WatchTrigger makes Watch check at once each time it receives from ch, on top
@@ -66,9 +82,11 @@ func WatchOnError(fn func(error)) WatchOption { return func(c *watchConfig) { c.
 //	default: // a check is already due
 //	}
 //
-// A signal sent during a check causes one more check, so no change is missed.
-// Signals are held back while the server is rate limiting. Closing ch leaves
-// only the regular checks.
+// A signal sent during a check causes one more check, so no change is missed;
+// signals waiting in ch when a check starts are covered by that check. After a
+// failed check, signals wait for one WatchInterval (at most 10 seconds), and
+// while the server is rate limiting for 1 to 5 minutes; they then cause a
+// check. Closing ch leaves only the regular checks.
 func WatchTrigger(ch <-chan struct{}) WatchOption { return func(c *watchConfig) { c.trigger = ch } }
 
 func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) error, opts []WatchOption) error {
@@ -79,11 +97,12 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 	if cfg.interval <= 0 {
 		cfg.interval = defaultWatchInterval
 	}
+	cfg.interval = min(cfg.interval, maxWatchInterval)
 	names := make(map[string]bool, len(branches)) // empty = every branch
 	for _, b := range branches {
-		b = strings.TrimPrefix(b, "refs/heads/")
-		if b == "" {
-			return errors.New("gitq: empty branch name")
+		b, err := branchName(b)
+		if err != nil {
+			return err
 		}
 		names[b] = true
 	}
@@ -92,18 +111,28 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 	if cfg.hasFrom {
 		seen = make(map[string]string, len(cfg.from))
 		for b, sha := range cfg.from {
+			if len(names) > 0 && !names[b] {
+				continue
+			}
 			if !isHexSHA(sha) {
 				return fmt.Errorf("gitq: WatchFrom: %q is not a commit SHA", sha)
 			}
-			if len(names) == 0 || names[b] {
-				seen[b] = sha
-			}
+			seen[b] = sha
 		}
 	}
 
 	failures := 0
 	first := true
+	signalled := false // a signal, not the timer, caused this check
 	for {
+		// This check covers the signals already sent. Not until empty: a
+		// sender in a loop could keep it from ever checking.
+		for range len(cfg.trigger) {
+			select {
+			case <-cfg.trigger:
+			default: // another receiver took it
+			}
+		}
 		now, err := r.branchSHAs(ctx, names)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -113,9 +142,7 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 			failures = 0
 			if first {
 				// RefTTL may hold refs resolved before the watch began.
-				r.refMu.Lock()
-				clear(r.refs)
-				r.refMu.Unlock()
+				r.forgetAllRefs()
 				first = false
 			}
 			events := diffBranches(seen, now)
@@ -135,23 +162,26 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 				}
 			}
 			seen = now
-		case errors.Is(err, ErrAuth), errors.Is(err, ErrNotFound), errors.Is(err, ErrTooLarge):
+		case !errors.Is(err, wire.ErrAuthFunc) && // a token service can recover
+			(errors.Is(err, ErrAuth) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrTooLarge)):
 			return err // waiting does not fix these
 		default:
-			failures++
+			if !signalled { // else a burst of signals would run up the backoff
+				failures++
+			}
 			if cfg.onError != nil {
 				cfg.onError(err)
 			}
 		}
 
-		// Up to 10% extra, so that many watchers do not check in step.
 		limited := errors.Is(err, ErrRateLimited)
-		d := watchDelay(cfg.interval, failures, limited)
-		t := time.NewTimer(d + rand.N(d/10+1))
+		t := time.NewTimer(watchJitter(cfg.interval, watchDelay(cfg.interval, failures, limited)))
 		trigger := cfg.trigger
-		if limited {
-			trigger = nil
+		var release <-chan time.Time
+		if err != nil {
+			trigger, release = nil, time.After(watchHold(cfg.interval, failures, limited))
 		}
+		signalled = false
 		for wait := true; wait; {
 			select {
 			case <-ctx.Done():
@@ -159,8 +189,12 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 				return ctx.Err()
 			case <-t.C:
 				wait = false
+			case <-release:
+				trigger = cfg.trigger
 			case _, ok := <-trigger:
-				if wait = !ok; !ok {
+				if ok {
+					signalled, wait = true, false
+				} else {
 					cfg.trigger, trigger = nil, nil // closed: it would fire forever
 				}
 			}
@@ -180,6 +214,28 @@ func watchDelay(interval time.Duration, failures int, rateLimited bool) time.Dur
 		d = max(d, rateLimitBackoff)
 	}
 	return max(interval, min(d, maxWatchBackoff))
+}
+
+// watchJitter is d plus up to 10%, so that many watchers do not check in step.
+// It is never less than interval, nor more than maxWatchBackoff unless
+// interval itself is.
+func watchJitter(interval, d time.Duration) time.Duration {
+	lo, hi := d, d+d/10
+	if interval <= maxWatchBackoff && hi > maxWatchBackoff {
+		hi = maxWatchBackoff
+		lo = max(interval, hi-hi/10)
+	}
+	return lo + rand.N(hi-lo+1)
+}
+
+// watchHold is how long signals wait after a failed check. It does not grow
+// with a long interval: a watch that relies on signals must get to use them.
+func watchHold(interval time.Duration, failures int, rateLimited bool) time.Duration {
+	d := min(interval, defaultWatchInterval)
+	if rateLimited {
+		d = watchDelay(d, failures, true)
+	}
+	return d
 }
 
 // branchSHAs returns the current commit of each branch in names (empty = all)
