@@ -157,7 +157,6 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 			}
 			for _, e := range events {
 				r.forgetRef(e.Branch)
-				r.forgetRef("refs/heads/" + e.Branch)
 			}
 			for _, e := range events {
 				if err := fn(e); err != nil {
