@@ -15,6 +15,7 @@ import (
 var (
 	ErrNotFound    = errors.New("wire: repository not found")
 	ErrAuth        = errors.New("wire: authentication failed")
+	ErrAuthFunc    = errors.New("wire: getting credentials") // with ErrAuth: Client.Auth failed, the server did not refuse
 	ErrUnsupported = errors.New("wire: server does not support protocol v2 with filter")
 	ErrStale       = errors.New("wire: ref moved since expected old value")
 	ErrRateLimited = errors.New("wire: rate limited")

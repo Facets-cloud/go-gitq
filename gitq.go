@@ -125,7 +125,8 @@ func BasicAuth(user, password string) Option {
 // tokens that rotate (GitHub App installation tokens, OAuth refresh): set the
 // Authorization header from the current token, e.g. with
 // req.SetBasicAuth("x-access-token", tok). req.Context() is the caller's
-// context. An error aborts the request and the call fails with ErrAuth.
+// context. An error aborts the request and the call fails with ErrAuth, except
+// that Watch retries.
 func AuthFunc(fn func(req *http.Request) error) Option {
 	return func(c *config) { c.auth = fn }
 }
@@ -313,4 +314,33 @@ func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, a
 // shared with another repository, the server rejects the push.
 func (r *Repo) CreateBranch(ctx context.Context, branch, sha string) error {
 	return r.r.createBranch(ctx, branch, sha)
+}
+
+// Watch calls fn for each change to branches (none = every branch, including
+// ones created later) until ctx ends or fn returns an error, and returns that
+// error. Git servers do not announce changes, so Watch asks for the branches'
+// commits every WatchInterval, in one small request however many are watched.
+// The answer grows with the branches listed (about 80 bytes each), so name the
+// branches to watch on a large repository.
+//
+// The first check only records where the branches are; use WatchFrom to start
+// from known commits. To resume after a restart, use it from the first run on:
+// see WatchFrom. fn runs on Watch's goroutine, one event at a time, and the
+// next check waits for it.
+//
+// An Event is the difference between two checks: several pushes in between are
+// one Event, and a branch created and deleted in between is not seen. For the
+// commits, use GetRange(OldSHA, NewSHA); after a force push OldSHA may no longer
+// be on the branch.
+//
+// ErrAuth from the server, ErrNotFound (the repository is gone) and ErrTooLarge
+// end the watch. Every other failed check is retried, with growing waits of up
+// to 5 minutes (a regular check waits at least WatchInterval): network errors,
+// ErrServer, ErrRateLimited and errors from AuthFunc, but also ones that waiting
+// may not fix, such as an HTTP 400 or an answer that is not git's. Only
+// WatchOnError sees them; without it they are silent.
+//
+// With RefTTL, a reported branch is resolved afresh on its next use.
+func (r *Repo) Watch(ctx context.Context, branches []string, fn func(Event) error, opts ...WatchOption) error {
+	return r.r.watch(ctx, branches, fn, opts)
 }

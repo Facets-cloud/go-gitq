@@ -51,6 +51,32 @@ A `Save` that changes nothing (same content, or deleting missing paths)
 creates no commit and pushes nothing; it returns `expectedSHA`, or
 `ErrConflict` if the branch has moved.
 
+`Watch` reports branches being created, moved or deleted, so callers need no
+polling loop of their own:
+
+```go
+err := repo.Watch(ctx, []string{"main"}, func(e gitq.Event) error { // no names = every branch
+	log.Printf("%s: %s -> %s", e.Branch, e.OldSHA, e.NewSHA) // "" = did not exist / deleted
+	return store(e.Branch, e.NewSHA)                         // save every event, deletions too
+}, gitq.WatchFrom(saved)) // optional: resume from the saved branch -> SHA map
+```
+
+To resume after a restart, pass `WatchFrom` from the first run on, with an empty
+map then: it reports every branch once, so the saved map is complete. Without
+that, branches that had not moved are reported as created after the restart.
+
+Git servers do not push changes to clients, so `Watch` checks every 10 seconds
+(`WatchInterval`) with one small request for all the branches. The answer grows
+with the branches listed, so name the branches on a large repository.
+
+`Watch` returns on `ErrAuth` from the server, `ErrNotFound` and `ErrTooLarge`. It
+retries every other error with growing waits, including ones that waiting may not
+fix (an HTTP 400, say). Only `WatchOnError` sees them; without it they are silent.
+
+If something else can tell that the repository changed (a webhook, a queue, the
+program that pushed), pass a channel with `WatchTrigger`: each signal makes
+`Watch` check at once, and the regular checks remain as a safety net.
+
 A `ref` is a branch, tag or full commit SHA. `File.SHA` changes only when that
 file's content changes, so callers can skip unchanged files cheaply.
 
@@ -80,6 +106,7 @@ file's content changes, so callers can skip unchanged files cheaply.
 
 ```
 gitq.go, repo.go      public API and its implementation
+watch.go              Watch: branch changes, by polling or on a signal
 internal/wire         smart-HTTP client: ls-refs, fetch (v2), push (receive-pack)
 internal/pack         packfile decode (incl. deltas) and encode
 internal/object       commit/tree/blob encoding and hashing

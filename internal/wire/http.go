@@ -38,7 +38,7 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr m
 	}
 	if c.Auth != nil {
 		if err := c.Auth(req); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrAuth, err)
+			return nil, fmt.Errorf("%w: %w: %w", ErrAuth, ErrAuthFunc, err)
 		}
 	}
 	resp, err := c.httpClient().Do(req)

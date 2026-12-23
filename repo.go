@@ -23,8 +23,9 @@ type repo struct {
 
 	objs *objLRU // shared, bounded; the only object store
 
-	refMu sync.Mutex
-	refs  map[string]refEntry
+	refMu  sync.Mutex
+	refs   map[string]refEntry
+	refGen uint64 // raised when refs are forgotten: older lookups may be stale
 
 	sf flight
 }
@@ -269,15 +270,15 @@ func (r *repo) resolve(ctx context.Context, ref string) (object.Hash, error) {
 	if ref == "" {
 		return object.ZeroHash, notFound("empty ref")
 	}
-	if r.cfg.refTTL > 0 {
-		r.refMu.Lock()
-		e, ok := r.refs[ref]
-		r.refMu.Unlock()
-		if ok && time.Now().Before(e.exp) {
-			return e.hash, nil
-		}
+	r.refMu.Lock()
+	e, ok := r.refs[ref] // always empty without RefTTL
+	gen := r.refGen
+	r.refMu.Unlock()
+	if ok && time.Now().Before(e.exp) {
+		return e.hash, nil
 	}
-	v, err := r.sf.do(ctx, "ref:"+ref, func() (any, error) {
+	// gen in the key: do not join a lookup made before the ref was forgotten.
+	v, err := r.sf.do(ctx, fmt.Sprintf("ref:%d:%s", gen, ref), func() (any, error) {
 		return r.lsRef(ctx, ref)
 	})
 	if err != nil {
@@ -287,6 +288,10 @@ func (r *repo) resolve(ctx context.Context, ref string) (object.Hash, error) {
 	if r.cfg.refTTL > 0 {
 		now := time.Now()
 		r.refMu.Lock()
+		defer r.refMu.Unlock()
+		if r.refGen != gen {
+			return h, nil // may predate the change that made someone forget it
+		}
 		if len(r.refs) >= maxRefEntries {
 			for k, e := range r.refs {
 				if now.After(e.exp) {
@@ -298,7 +303,6 @@ func (r *repo) resolve(ctx context.Context, ref string) (object.Hash, error) {
 			}
 		}
 		r.refs[ref] = refEntry{hash: h, exp: now.Add(r.cfg.refTTL)}
-		r.refMu.Unlock()
 	}
 	return h, nil
 }
@@ -326,6 +330,14 @@ func (r *repo) lsRef(ctx context.Context, ref string) (object.Hash, error) {
 func (r *repo) forgetRef(ref string) {
 	r.refMu.Lock()
 	delete(r.refs, ref)
+	r.refGen++
+	r.refMu.Unlock()
+}
+
+func (r *repo) forgetAllRefs() {
+	r.refMu.Lock()
+	clear(r.refs)
+	r.refGen++
 	r.refMu.Unlock()
 }
 
