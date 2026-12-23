@@ -41,11 +41,12 @@ type watchConfig struct {
 	retry    time.Duration // longest first wait for an owed check; tests shorten it
 }
 
-// WatchInterval sets the time between regular checks, also after one fails.
-// Default 10 seconds. However long it is, the first check and the checks that
-// signals cause (see WatchTrigger) are retried until one succeeds: after 10 to
-// 20 seconds at first, then with growing waits of up to 5 minutes. With
-// math.MaxInt64 there are only those checks and their retries.
+// WatchInterval sets the time between regular checks. Default 10 seconds.
+// After a failure the wait grows (see Watch). With an interval over 10 seconds,
+// the first check and the checks that signals cause (see WatchTrigger) are
+// retried sooner than that: usually after 10 to 20 seconds, then with growing
+// waits of up to 5 minutes. With math.MaxInt64 there are only those checks and
+// their retries.
 func WatchInterval(d time.Duration) WatchOption { return func(c *watchConfig) { c.interval = d } }
 
 // WatchFrom starts from the commits the caller last saw (branch name to SHA)
