@@ -23,9 +23,9 @@ type repo struct {
 
 	objs *objLRU // shared, bounded; the only object store
 
-	refMu  sync.Mutex
-	refs   map[string]refEntry
-	refGen uint64 // raised when refs are forgotten: older lookups may be stale
+	refMu   sync.Mutex
+	refs    map[string]refEntry
+	lookups map[string]*refLookup // running now; forgetting a ref removes its lookup
 
 	sf flight
 }
@@ -36,6 +36,11 @@ const maxRefEntries = 1024
 type refEntry struct {
 	hash object.Hash
 	exp  time.Time
+}
+
+// refLookup is what concurrent resolves of one ref share.
+type refLookup struct {
+	users int // resolves using it; guarded by refMu
 }
 
 func open(ctx context.Context, url string, cfg config, objs *objLRU) (*repo, error) {
@@ -51,10 +56,11 @@ func open(ctx context.Context, url string, cfg config, objs *objLRU) (*repo, err
 		hc = defaultHTTPClient()
 	}
 	r := &repo{
-		cfg:  cfg,
-		wc:   wire.NewClient(u, hc, cfg.auth),
-		objs: objs,
-		refs: make(map[string]refEntry),
+		cfg:     cfg,
+		wc:      wire.NewClient(u, hc, cfg.auth),
+		objs:    objs,
+		refs:    make(map[string]refEntry),
+		lookups: make(map[string]*refLookup),
 	}
 	r.wc.MaxRefsSize = cfg.maxRefs
 	caps, err := r.wc.Capabilities(ctx)
@@ -272,26 +278,34 @@ func (r *repo) resolve(ctx context.Context, ref string) (object.Hash, error) {
 	}
 	r.refMu.Lock()
 	e, ok := r.refs[ref] // always empty without RefTTL
-	gen := r.refGen
-	r.refMu.Unlock()
 	if ok && time.Now().Before(e.exp) {
+		r.refMu.Unlock()
 		return e.hash, nil
 	}
-	// gen in the key: do not join a lookup made before the ref was forgotten.
-	v, err := r.sf.do(ctx, fmt.Sprintf("ref:%d:%s", gen, ref), func() (any, error) {
+	l := r.lookups[ref]
+	if l == nil {
+		l = &refLookup{}
+		r.lookups[ref] = l
+	}
+	l.users++
+	r.refMu.Unlock()
+	// l in the key: do not join a lookup made before the ref was forgotten.
+	v, err := r.sf.do(ctx, fmt.Sprintf("ref:%p:%s", l, ref), func() (any, error) {
 		return r.lsRef(ctx, ref)
 	})
+	r.refMu.Lock()
+	defer r.refMu.Unlock()
+	current := r.lookups[ref] == l
+	if l.users--; l.users == 0 && current {
+		delete(r.lookups, ref)
+	}
 	if err != nil {
 		return object.ZeroHash, err
 	}
 	h := v.(object.Hash)
-	if r.cfg.refTTL > 0 {
+	// Not current: h may predate the change that made someone forget the ref.
+	if r.cfg.refTTL > 0 && current {
 		now := time.Now()
-		r.refMu.Lock()
-		defer r.refMu.Unlock()
-		if r.refGen != gen {
-			return h, nil // may predate the change that made someone forget it
-		}
 		if len(r.refs) >= maxRefEntries {
 			for k, e := range r.refs {
 				if now.After(e.exp) {
@@ -327,17 +341,21 @@ func (r *repo) lsRef(ctx context.Context, ref string) (object.Hash, error) {
 	return object.ZeroHash, notFound("ref %q", ref)
 }
 
-func (r *repo) forgetRef(ref string) {
+// forgetRef forgets branch (without refs/heads/) under every name it resolves
+// by. That includes HEAD, which may point at it.
+func (r *repo) forgetRef(branch string) {
 	r.refMu.Lock()
-	delete(r.refs, ref)
-	r.refGen++
+	for _, ref := range []string{branch, "refs/heads/" + branch, "HEAD"} {
+		delete(r.refs, ref)
+		delete(r.lookups, ref)
+	}
 	r.refMu.Unlock()
 }
 
 func (r *repo) forgetAllRefs() {
 	r.refMu.Lock()
 	clear(r.refs)
-	r.refGen++
+	clear(r.lookups)
 	r.refMu.Unlock()
 }
 

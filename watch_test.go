@@ -327,7 +327,7 @@ func newLookupHolder() *lookupHolder {
 func (h *lookupHolder) option() Option {
 	return HTTPClient(&http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
 		resp, err := http.DefaultTransport.RoundTrip(r)
-		if err != nil || !strings.Contains(requestBody(r), "refs/tags/main") || !h.armed.CompareAndSwap(true, false) {
+		if err != nil || !strings.Contains(requestBody(r), "refs/tags/") || !h.armed.CompareAndSwap(true, false) {
 			return resp, err
 		}
 		b, err := io.ReadAll(resp.Body)
@@ -375,32 +375,85 @@ func TestStaleLookupIsNotReused(t *testing.T) {
 			return sha
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			h := newLookupHolder()
-			f := newWatchFixture(t, RefTTL(time.Hour), h.option())
-			lookup := make(chan error, 1)
-			arm := func() {
-				h.armed.Store(true)
-				go func() {
-					_, err := f.proxied.GetSHA(context.Background(), "main")
-					lookup <- err
-				}()
-				<-h.held
-			}
-			now := move(t, f, arm)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if got, err := f.proxied.GetSHA(ctx, "main"); err != nil || got != now {
-				t.Errorf("during the old lookup: GetSHA = %s, %v; want %s", got, err, now)
-			}
-			close(h.release)
-			if err := <-lookup; err != nil {
-				t.Fatal(err)
-			}
-			if got, err := f.proxied.GetSHA(context.Background(), "main"); err != nil || got != now {
-				t.Errorf("after the old lookup: GetSHA = %s, %v; want %s", got, err, now)
-			}
-		})
+		for _, ref := range []string{"main", "refs/heads/main", "HEAD"} {
+			t.Run(name+"/"+ref, func(t *testing.T) {
+				h := newLookupHolder()
+				f := newWatchFixture(t, RefTTL(time.Hour), h.option())
+				lookup := make(chan error, 1)
+				arm := func() {
+					h.armed.Store(true)
+					go func() {
+						_, err := f.proxied.GetSHA(context.Background(), ref)
+						lookup <- err
+					}()
+					<-h.held
+				}
+				now := move(t, f, arm)
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if got, err := f.proxied.GetSHA(ctx, ref); err != nil || got != now {
+					t.Errorf("during the old lookup: GetSHA = %s, %v; want %s", got, err, now)
+				}
+				close(h.release)
+				if err := <-lookup; err != nil {
+					t.Fatal(err)
+				}
+				if got, err := f.proxied.GetSHA(context.Background(), ref); err != nil || got != now {
+					t.Errorf("after the old lookup: GetSHA = %s, %v; want %s", got, err, now)
+				}
+			})
+		}
+	}
+}
+
+// With RefTTL, a Save is seen at once under every name of its branch.
+func TestSaveForgetsEveryNameOfTheBranch(t *testing.T) {
+	f := newWatchFixture(t, RefTTL(time.Hour))
+	ctx := context.Background()
+	refs := []string{"main", "refs/heads/main", "HEAD"}
+	for _, ref := range refs {
+		if _, err := f.proxied.GetSHA(ctx, ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now, err := f.proxied.Save(ctx, "main", f.head(t), "m", Author{Name: "a", Email: "a@b"},
+		map[string][]byte{"new.txt": []byte("x")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range refs {
+		if got, err := f.proxied.GetSHA(ctx, ref); err != nil || got != now {
+			t.Errorf("GetSHA(%q) = %s, %v; want %s", ref, got, err, now)
+		}
+	}
+}
+
+// Pushing one branch does not keep a lookup of another from being cached.
+func TestPushKeepsLookupsOfOtherBranches(t *testing.T) {
+	h := newLookupHolder()
+	f := newWatchFixture(t, RefTTL(time.Hour), h.option())
+	ctx := context.Background()
+	head, old := f.head(t), f.parent(t)
+	h.armed.Store(true)
+	lookup := make(chan error, 1)
+	go func() {
+		_, err := f.proxied.GetSHA(ctx, "main")
+		lookup <- err
+	}()
+	<-h.held
+	if err := f.proxied.CreateBranch(ctx, "other", head); err != nil {
+		t.Fatal(err)
+	}
+	close(h.release)
+	if err := <-lookup; err != nil {
+		t.Fatal(err)
+	}
+	f.setBranch(t, "main", old) // by someone else: only a new request would see it
+	if got, err := f.proxied.GetSHA(ctx, "main"); err != nil || got != head {
+		t.Errorf("GetSHA = %s, %v; want the cached %s", got, err, head)
+	}
+	if n := len(f.proxied.r.lookups); n != 0 {
+		t.Errorf("%d finished lookups still tracked", n)
 	}
 }
 
