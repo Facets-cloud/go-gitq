@@ -645,3 +645,62 @@ func TestWatchStopsWhenTooLarge(t *testing.T) {
 		t.Errorf("Watch = %v, want ErrTooLarge", err)
 	}
 }
+
+// watchRetry shortens the 10 seconds after which an owed check is retried.
+func watchRetry(d time.Duration) WatchOption { return func(c *watchConfig) { c.retry = d } }
+
+// With a long interval, a signal whose check failed is not forgotten.
+func TestWatchRetriesSignalledCheck(t *testing.T) {
+	f := newWatchFixture(t)
+	head, old := f.head(t), f.parent(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	events, trigger, errs := make(chan Event, 10), make(chan struct{}, 1), make(chan error, 100)
+	before := f.checks.Load()
+	go f.proxied.Watch(ctx, []string{"main"}, func(e Event) error { events <- e; return nil },
+		WatchInterval(time.Hour), watchRetry(10*time.Millisecond), WatchTrigger(trigger),
+		WatchOnError(func(err error) { errs <- err }))
+	waitFor(t, func() bool { return f.checks.Load() > before })
+
+	f.status.Store(http.StatusBadGateway)
+	f.setBranch(t, "main", old)
+	trigger <- struct{}{}
+	<-errs
+	f.status.Store(0)
+	wantEvent(t, events, Event{Branch: "main", OldSHA: head, NewSHA: old})
+}
+
+// With a long interval, a failed first check is retried, so that the first
+// signal reports a change instead of setting the starting state.
+func TestWatchRetriesFirstCheck(t *testing.T) {
+	f := newWatchFixture(t)
+	head, old := f.head(t), f.parent(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	events, trigger, errs := make(chan Event, 10), make(chan struct{}, 1), make(chan error, 100)
+	before := f.checks.Load()
+	f.status.Store(http.StatusBadGateway)
+	go f.proxied.Watch(ctx, []string{"main"}, func(e Event) error { events <- e; return nil },
+		WatchInterval(time.Hour), watchRetry(10*time.Millisecond), WatchTrigger(trigger),
+		WatchOnError(func(err error) { errs <- err }))
+	<-errs
+	f.status.Store(0)
+	waitFor(t, func() bool { return f.checks.Load() > before })
+	f.setBranch(t, "main", old)
+	trigger <- struct{}{}
+	wantEvent(t, events, Event{Branch: "main", OldSHA: head, NewSHA: old})
+}
+
+// A failed regular check waits for the interval, as nobody asked for it.
+func TestWatchRegularCheckKeepsInterval(t *testing.T) {
+	f := newWatchFixture(t)
+	const interval = 200 * time.Millisecond
+	failed := make(chan time.Time, 100)
+	f.start(t, nil, WatchInterval(interval), watchRetry(time.Millisecond),
+		WatchOnError(func(error) { failed <- time.Now() }))
+	f.status.Store(http.StatusBadGateway)
+	first := <-failed
+	if gap := (<-failed).Sub(first); gap < interval {
+		t.Errorf("retried after %v, want at least %v", gap, interval)
+	}
+}

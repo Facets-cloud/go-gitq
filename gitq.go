@@ -335,10 +335,10 @@ func (r *Repo) CreateBranch(ctx context.Context, branch, sha string) error {
 //
 // ErrAuth from the server, ErrNotFound (the repository is gone) and ErrTooLarge
 // end the watch. Every other failed check is retried, with growing waits of up
-// to 5 minutes (or WatchInterval, if longer): network errors, ErrServer,
-// ErrRateLimited and errors from AuthFunc, but also ones that waiting may not
-// fix, such as an HTTP 400 or an answer that is not git's. Only WatchOnError
-// sees them; without it they are silent.
+// to 5 minutes (a regular check waits at least WatchInterval): network errors,
+// ErrServer, ErrRateLimited and errors from AuthFunc, but also ones that waiting
+// may not fix, such as an HTTP 400 or an answer that is not git's. Only
+// WatchOnError sees them; without it they are silent.
 //
 // With RefTTL, a reported branch is resolved afresh on its next use.
 func (r *Repo) Watch(ctx context.Context, branches []string, fn func(Event) error, opts ...WatchOption) error {

@@ -38,12 +38,14 @@ type watchConfig struct {
 	hasFrom  bool
 	onError  func(error)
 	trigger  <-chan struct{}
+	retry    time.Duration // longest first wait for an owed check; tests shorten it
 }
 
-// WatchInterval sets the time between checks. Default 10 seconds. Only
-// a signal (see WatchTrigger) causes a check sooner, also after a failed one.
-// With math.MaxInt64 there are no regular checks, only the first one and those
-// that signals cause.
+// WatchInterval sets the time between regular checks, also after one fails.
+// Default 10 seconds. However long it is, the first check and the checks that
+// signals cause (see WatchTrigger) are retried until one succeeds: after 10 to
+// 20 seconds at first, then with growing waits of up to 5 minutes. With
+// math.MaxInt64 there are only those checks and their retries.
 func WatchInterval(d time.Duration) WatchOption { return func(c *watchConfig) { c.interval = d } }
 
 // WatchFrom starts from the commits the caller last saw (branch name to SHA)
@@ -86,11 +88,12 @@ func WatchOnError(fn func(error)) WatchOption { return func(c *watchConfig) { c.
 // signals waiting in ch when a check starts are covered by that check. After a
 // failed check, signals wait for one WatchInterval (at most 10 seconds), and
 // while the server is rate limiting for 1 to 5 minutes; they then cause a
-// check. Closing ch leaves only the regular checks.
+// check. If the check a signal caused fails, it is retried without another
+// signal. Closing ch leaves only the regular checks.
 func WatchTrigger(ch <-chan struct{}) WatchOption { return func(c *watchConfig) { c.trigger = ch } }
 
 func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) error, opts []WatchOption) error {
-	cfg := watchConfig{interval: defaultWatchInterval}
+	cfg := watchConfig{interval: defaultWatchInterval, retry: defaultWatchInterval}
 	for _, o := range opts {
 		o(&cfg)
 	}
@@ -124,12 +127,14 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 	failures := 0
 	first := true
 	signalled := false // a signal, not the timer, caused this check
+	owed := true       // the first check, or a signal's, has not succeeded yet
 	for {
 		// This check covers the signals already sent. Not until empty: a
 		// sender in a loop could keep it from ever checking.
 		for range len(cfg.trigger) {
 			select {
 			case <-cfg.trigger:
+				owed = true
 			default: // another receiver took it
 			}
 		}
@@ -139,7 +144,7 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 		}
 		switch {
 		case err == nil:
-			failures = 0
+			failures, owed = 0, false
 			if first {
 				// RefTTL may hold refs resolved before the watch began.
 				r.forgetAllRefs()
@@ -175,7 +180,11 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 		}
 
 		limited := errors.Is(err, ErrRateLimited)
-		t := time.NewTimer(watchJitter(cfg.interval, watchDelay(cfg.interval, failures, limited)))
+		base := cfg.interval
+		if owed { // a long interval must not delay what someone is waiting for
+			base = min(base, cfg.retry)
+		}
+		t := time.NewTimer(watchJitter(base, watchDelay(base, failures, limited)))
 		trigger := cfg.trigger
 		var release <-chan time.Time
 		if err != nil {
@@ -193,7 +202,7 @@ func (r *repo) watch(ctx context.Context, branches []string, fn func(Event) erro
 				trigger = cfg.trigger
 			case _, ok := <-trigger:
 				if ok {
-					signalled, wait = true, false
+					signalled, owed, wait = true, true, false
 				} else {
 					cfg.trigger, trigger = nil, nil // closed: it would fire forever
 				}
