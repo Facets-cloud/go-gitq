@@ -59,11 +59,61 @@ type Change struct {
 	Path   string
 }
 
-// Author identifies who a Save is attributed to.
+// Author identifies who a Save is attributed to. It is written into the
+// commit as given. Save, SaveForce and BuildCommit return an error if Name or
+// Email contains '<', '>', '\n' or '\r', which would break the commit's
+// author line. They do not clean names up as JGit's PersonIdent does (trim
+// leading and trailing whitespace and control characters, then drop '<', '>'
+// and '\n'); a caller that must match JGit applies that cleanup first.
 type Author struct {
 	Name  string
 	Email string
 }
+
+// SaveOption configures Save and SaveForce. With none, Save behaves as it
+// always has. Together, SaveExactMessage, SaveTime and SaveCommitUnchanged make
+// the commit a pure function of its inputs (tree, parent, author, time,
+// message), so a caller can reproduce, byte for byte and so commit id for
+// commit id, the commit another git writer (such as JGit's CommitBuilder) makes
+// for the same change.
+type SaveOption func(*saveConfig)
+
+type saveConfig struct {
+	exactMessage    bool
+	when            time.Time
+	commitUnchanged bool
+}
+
+// SaveExactMessage commits the message exactly as given. Without it, Save
+// appends a "\n" to a non-empty message that does not end in one, as git
+// commit does; JGit does not.
+func SaveExactMessage() SaveOption { return func(c *saveConfig) { c.exactMessage = true } }
+
+// SaveTime makes t the author and committer time of the commit, instead of
+// the time of the call. The commit records t's Unix seconds (sub-second
+// precision is dropped) and the UTC offset of t's Location at t, as ±hhmm:
+// time.Date(..., kolkata) gives +0530, a time.FixedZone of -8h gives -0800.
+// A zero t means the time of the call.
+func SaveTime(t time.Time) SaveOption { return func(c *saveConfig) { c.when = t } }
+
+// SaveCommitUnchanged commits whenever files writes at least one path (a
+// non-nil value), even if every written path already has that content and the
+// tree is unchanged: the new commit has its parent's tree. This is what JGit
+// does when it rewrites identical content.
+//
+// When no path is written — files is empty, or holds only deletes of paths
+// that do not exist — Save still commits and pushes nothing and returns
+// expectedSHA (ErrConflict if the branch moved), as without this option; JGit
+// makes no commit then either. A delete of a file that exists changes the tree
+// and always commits.
+//
+// A nil value for a path that is a directory deletes nothing with this option:
+// like JGit, which only deletes paths its index holds (files), it is the delete
+// of a missing path, so on its own it makes no commit. Without the option a nil
+// directory path deletes the whole directory, as Save always has.
+//
+// SaveForce always commits; there the option only keeps directories.
+func SaveCommitUnchanged() SaveOption { return func(c *saveConfig) { c.commitUnchanged = true } }
 
 // Option configures Open.
 type Option func(*config)
@@ -290,9 +340,16 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 // expectedSHA itself, after checking the branch is still there (ErrConflict
 // if not). A result equal to expectedSHA therefore means nothing was committed.
 // With expectedSHA "" it always commits, so an empty files map makes the
-// empty first commit of an empty repo.
-func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
-	return r.r.save(ctx, branch, expectedSHA, message, author, files, false)
+// empty first commit of an empty repo. SaveCommitUnchanged commits identical
+// content too.
+//
+// The commit's author and committer are both author, at the time of the call
+// (or SaveTime), and its message is message with a "\n" appended if missing
+// (unless SaveExactMessage). author is written as given, without JGit's
+// cleanup; Save returns an error if Name or Email contains '<', '>', '\n' or
+// '\r' (see Author). BuildCommit makes the same commit without pushing it.
+func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
+	return r.r.save(ctx, branch, expectedSHA, message, author, files, false, opts)
 }
 
 // SaveForce is Save that replaces the branch instead of extending it, like
@@ -303,8 +360,62 @@ func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, au
 // and rewrites from scratch, e.g. a sync branch rebuilt from the default
 // branch's tip. It returns ErrConflict only if the branch moves during the
 // push itself; a server that forbids non-fast-forward updates rejects it.
-func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte) (string, error) {
-	return r.r.save(ctx, branch, baseSHA, message, author, files, true)
+func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
+	return r.r.save(ctx, branch, baseSHA, message, author, files, true, opts)
+}
+
+// BuiltCommit is a commit BuildCommit made in memory and did not push.
+type BuiltCommit struct {
+	// Commit is the new commit's id. When Created is false it is expectedSHA.
+	Commit string
+	// Tree is the commit's tree id (expectedSHA's tree when Created is false).
+	Tree string
+	// Created reports whether there is a new commit. False means Save, with
+	// the same arguments and options, would commit and push nothing.
+	Created bool
+	// Object is the raw commit object, as `git cat-file commit` prints it;
+	// nil when Created is false.
+	Object []byte
+	// Objects are the objects Save would push (new blobs and trees, then
+	// the commit last); empty when Created is false.
+	Objects []BuiltObject
+}
+
+// BuiltObject is one git object of a BuiltCommit.
+type BuiltObject struct {
+	ID   string
+	Type string // "blob", "tree" or "commit"
+	Data []byte // the object's content, without the git header
+}
+
+// BuildCommit makes the commit Save would make for the same arguments and
+// options, and stops before the push: it writes nothing to the server and
+// moves no branch. It reads what Save reads (expectedSHA's commit and the
+// trees the edits touch), with ctx and the Repo's limits, and applies the same
+// path checks, tree edits and no-commit rules. With SaveExactMessage and
+// SaveTime the result is a pure function of the inputs, so a caller can
+// compare it with another writer's commit without pushing.
+//
+// When nothing would be committed, it returns Created false and Commit equal
+// to expectedSHA; unlike Save it does not check where any branch points.
+// The objects are not added to the Cache.
+func (r *Repo) BuildCommit(ctx context.Context, expectedSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (BuiltCommit, error) {
+	if err := ctx.Err(); err != nil {
+		return BuiltCommit{}, err
+	}
+	b, err := r.r.build(ctx, expectedSHA, message, author, files, false, opts)
+	if err != nil {
+		return BuiltCommit{}, err
+	}
+	if b.commit.IsZero() {
+		return BuiltCommit{Commit: b.parent.String(), Tree: b.baseTree.String()}, nil
+	}
+	bc := BuiltCommit{Commit: b.commit.String(), Tree: b.root.String(), Created: true}
+	for _, o := range b.objs {
+		bc.Objects = append(bc.Objects, BuiltObject{ID: o.Hash().String(), Type: o.Type.String(), Data: o.Data})
+	}
+	bc.Object = b.objs[len(b.objs)-1].Data
+	return bc, nil
 }
 
 // CreateBranch creates branch pointing at sha, a commit already in the

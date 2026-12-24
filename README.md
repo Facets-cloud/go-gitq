@@ -51,6 +51,31 @@ A `Save` that changes nothing (same content, or deleting missing paths)
 creates no commit and pushes nothing; it returns `expectedSHA`, or
 `ErrConflict` if the branch has moved.
 
+To reproduce another writer's commit byte for byte (the same commit id JGit
+makes for the same change, say), pass all three `SaveOption`s:
+
+```go
+sha, err := repo.Save(ctx, "main", sha, msg, author, files,
+	gitq.SaveExactMessage(),     // no "\n" appended to msg
+	gitq.SaveTime(when),         // author and committer time, with when's zone offset
+	gitq.SaveCommitUnchanged())  // commit identical content too (not only-missing deletes)
+```
+
+`Author` is written as given. `Save`, `SaveForce` and `BuildCommit` return an
+error if `Name` or `Email` contains `<`, `>`, `\n` or `\r`, but they do not
+clean names up. JGit's `PersonIdent` does: it trims leading and trailing
+whitespace (and other characters up to space), then drops `<`, `>` and `\n`.
+A caller that must match JGit applies that cleanup to the author first.
+
+With `SaveCommitUnchanged`, a nil value for a directory path deletes nothing
+(JGit's index has no directory entries, so it is a missing path there); without
+it, the whole directory is deleted.
+
+`BuildCommit` takes the same arguments (without the branch) and options and
+stops before the push: it returns the commit id, tree id, raw commit object
+and new objects Save would push, so they can be compared with another
+writer's commit without writing anything to the server.
+
 `Watch` reports branches being created, moved or deleted, so callers need no
 polling loop of their own:
 
@@ -111,6 +136,8 @@ internal/wire         smart-HTTP client: ls-refs, fetch (v2), push (receive-pack
 internal/pack         packfile decode (incl. deltas) and encode
 internal/object       commit/tree/blob encoding and hashing
 internal/gittest      local git-http-backend server for tests
+testdata              commits recorded from JGit, for the SaveOption tests
+testdata/jgit         the Java program that records them (README.md: how to re-run)
 examples/terraform    timed walkthrough against hashicorp/terraform
 ```
 

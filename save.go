@@ -56,8 +56,9 @@ func buildEdits(files map[string][]byte) (*editNode, error) {
 }
 
 // applyEdits rewrites tree h (zero = none) with the edits in n, appending newly
-// created objects to objs. It returns the new tree hash, or zero if the tree is empty.
-func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs *[]object.Object) (object.Hash, error) {
+// created objects to objs. It returns the new tree hash, or zero if the tree is
+// empty. With keepDirs a delete of a directory is a no-op (SaveCommitUnchanged).
+func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, keepDirs bool, objs *[]object.Object) (object.Hash, error) {
 	var entries []object.TreeEntry
 	if !h.IsZero() {
 		es, err := r.tree(ctx, h)
@@ -85,18 +86,27 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 					*objs = append(*objs, object.Object{Type: object.TypeBlob, Data: child.data})
 				}
 				ne, keep = object.TreeEntry{Name: name, Mode: mode, Hash: bh}, true
+			} else if keepDirs && exists && isDir(cur.Mode) {
+				// JGit deletes only paths its index holds, and a
+				// directory is not one: the directory stays.
+				ne, keep = cur, true
 			}
 		} else {
 			var sub object.Hash
 			if exists && isDir(cur.Mode) {
 				sub = cur.Hash
 			}
-			nh, err := r.applyEdits(ctx, sub, child, objs)
+			nh, err := r.applyEdits(ctx, sub, child, keepDirs, objs)
 			if err != nil {
 				return object.ZeroHash, err
 			}
-			if !nh.IsZero() {
+			switch {
+			case !nh.IsZero():
 				ne, keep = object.TreeEntry{Name: name, Mode: object.ModeDir, Hash: nh}, true
+			case exists && !isDir(cur.Mode):
+				// Only deletes below a file, of paths that cannot exist:
+				// the file stays.
+				ne, keep = cur, true
 			}
 		}
 		switch {
@@ -119,43 +129,82 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 	return th, nil
 }
 
-// save commits files on top of expectedSHA ("" = a root commit) and points
-// branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
-func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool) (string, error) {
-	branch, err := branchName(branch)
-	if err != nil {
-		return "", err
+// built is a commit made in memory and not pushed.
+type built struct {
+	parent, baseTree, root object.Hash
+	commit                 object.Hash // zero: nothing to commit
+	objs                   []object.Object
+}
+
+// build makes, without pushing, the commit save would push: files on top of
+// expectedSHA ("" = a root commit). If nothing changed (and force and
+// SaveCommitUnchanged do not ask for a commit anyway) b.commit is zero and
+// b.objs is empty. It reads (the parent and the trees it edits) but writes nothing.
+func (r *repo) build(ctx context.Context, expectedSHA, message string, author Author, files map[string][]byte, force bool, opts []SaveOption) (*built, error) {
+	var cfg saveConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
+	if err := checkAuthor(author); err != nil {
+		return nil, err
 	}
 	edits, err := buildEdits(files)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var parent object.Hash
-	var baseTree object.Hash
+	b := &built{}
 	if expectedSHA != "" {
-		if parent, err = object.ParseHash(strings.ToLower(expectedSHA)); err != nil {
-			return "", fmt.Errorf("gitq: expectedSHA: %w", err)
+		if b.parent, err = object.ParseHash(strings.ToLower(expectedSHA)); err != nil {
+			return nil, fmt.Errorf("gitq: expectedSHA: %w", err)
 		}
-		c, err := r.commit(ctx, parent)
+		c, err := r.commit(ctx, b.parent)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		baseTree = c.Tree
+		b.baseTree = c.Tree
 	}
 
 	var objs []object.Object
-	root, err := r.applyEdits(ctx, baseTree, edits, &objs)
+	root, err := r.applyEdits(ctx, b.baseTree, edits, cfg.commitUnchanged, &objs)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if root.IsZero() { // everything deleted: commit the empty tree
 		empty := object.Object{Type: object.TypeTree, Data: []byte{}}
 		root = empty.Hash()
 		objs = append(objs, empty)
 	}
-	if !force && !parent.IsZero() && root == baseTree {
+	b.root = root
+	if !force && !b.parent.IsZero() && root == b.baseTree && !(cfg.commitUnchanged && writes(files)) {
+		// Nothing changed: no commit. SaveForce skips this: it must reset
+		// the branch onto base regardless. SaveCommitUnchanged too, when a
+		// path is written.
+		return b, nil
+	}
+	when := cfg.when
+	if when.IsZero() {
+		when = time.Now()
+	}
+	cobj := object.Object{Type: object.TypeCommit, Data: commitData(root, b.parent, author, when, message, cfg.exactMessage)}
+	b.objs = append(objs, cobj)
+	b.commit = cobj.Hash()
+	return b, nil
+}
+
+// save commits files on top of expectedSHA ("" = a root commit) and points
+// branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
+func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool, opts []SaveOption) (string, error) {
+	branch, err := branchName(branch)
+	if err != nil {
+		return "", err
+	}
+	b, err := r.build(ctx, expectedSHA, message, author, files, force, opts)
+	if err != nil {
+		return "", err
+	}
+	parent, objs, ch := b.parent, b.objs, b.commit
+	if ch.IsZero() {
 		// Nothing changed: no commit, no push. Still honour expectedSHA.
-		// SaveForce skips this: it must reset the branch onto base regardless.
 		cur, err := r.lsRef(ctx, "refs/heads/"+branch)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return "", err
@@ -165,17 +214,6 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		}
 		return parent.String(), nil
 	}
-	if message != "" && !strings.HasSuffix(message, "\n") {
-		message += "\n"
-	}
-	sig := object.Signature{Name: author.Name, Email: author.Email, When: time.Now()}
-	commit := &object.Commit{Tree: root, Author: sig, Committer: sig, Message: message}
-	if !parent.IsZero() {
-		commit.Parents = []object.Hash{parent}
-	}
-	cobj := object.Object{Type: object.TypeCommit, Data: object.EncodeCommit(commit)}
-	objs = append(objs, cobj)
-	ch := cobj.Hash()
 
 	var buf bytes.Buffer
 	if err := pack.Encode(&buf, objs); err != nil {
@@ -203,6 +241,44 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 	}
 	r.addObjects(m)
 	return ch.String(), nil
+}
+
+// commitData is the commit object Save writes: tree, the parent (none if
+// zero), author as both author and committer at when, a blank line and the
+// message, with a "\n" appended to a non-empty one that lacks it unless exact.
+func commitData(tree, parent object.Hash, author Author, when time.Time, message string, exact bool) []byte {
+	if !exact && message != "" && !strings.HasSuffix(message, "\n") {
+		message += "\n"
+	}
+	sig := object.Signature{Name: author.Name, Email: author.Email, When: when}
+	commit := &object.Commit{Tree: tree, Author: sig, Committer: sig, Message: message}
+	if !parent.IsZero() {
+		commit.Parents = []object.Hash{parent}
+	}
+	return object.EncodeCommit(commit)
+}
+
+// checkAuthor refuses a Name or Email that would break the commit's author and
+// committer lines: '<' and '>' delimit the email, and a line break ends the
+// header. JGit's PersonIdent drops '<', '>' and '\n' instead; go-gitq writes
+// what it is given, so it refuses them, and '\r' too.
+func checkAuthor(a Author) error {
+	for _, f := range []struct{ field, v string }{{"name", a.Name}, {"email", a.Email}} {
+		if i := strings.IndexAny(f.v, "<>\n\r"); i >= 0 {
+			return fmt.Errorf("gitq: author %s %q contains %q", f.field, f.v, f.v[i])
+		}
+	}
+	return nil
+}
+
+// writes reports whether files writes any path (a non-nil value).
+func writes(files map[string][]byte) bool {
+	for _, data := range files {
+		if data != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // branchName is branch without refs/heads/. Control characters and spaces are
