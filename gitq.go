@@ -65,6 +65,45 @@ type Author struct {
 	Email string
 }
 
+// SaveOption configures Save and SaveForce. With none, Save behaves as it
+// always has. Together, SaveExactMessage, SaveTime and SaveCommitUnchanged make
+// the commit a pure function of its inputs (tree, parent, author, time,
+// message), so a caller can reproduce, byte for byte and so commit id for
+// commit id, the commit another git writer (such as JGit's CommitBuilder) makes
+// for the same change.
+type SaveOption func(*saveConfig)
+
+type saveConfig struct {
+	exactMessage    bool
+	when            time.Time
+	commitUnchanged bool
+}
+
+// SaveExactMessage commits the message exactly as given. Without it, Save
+// appends a "\n" to a non-empty message that does not end in one, as git
+// commit does; JGit does not.
+func SaveExactMessage() SaveOption { return func(c *saveConfig) { c.exactMessage = true } }
+
+// SaveTime makes t the author and committer time of the commit, instead of
+// the time of the call. The commit records t's Unix seconds (sub-second
+// precision is dropped) and the UTC offset of t's Location at t, as ±hhmm:
+// time.Date(..., kolkata) gives +0530, a time.FixedZone of -8h gives -0800.
+// A zero t means the time of the call.
+func SaveTime(t time.Time) SaveOption { return func(c *saveConfig) { c.when = t } }
+
+// SaveCommitUnchanged commits whenever files writes at least one path (a
+// non-nil value), even if every written path already has that content and the
+// tree is unchanged: the new commit has its parent's tree. This is what JGit
+// does when it rewrites identical content.
+//
+// When no path is written — files is empty, or holds only deletes of paths
+// that do not exist — Save still commits and pushes nothing and returns
+// expectedSHA (ErrConflict if the branch moved), as without this option; JGit
+// makes no commit then either. A delete of a path that exists changes the tree
+// and always commits. SaveForce always commits, so the option changes nothing
+// there.
+func SaveCommitUnchanged() SaveOption { return func(c *saveConfig) { c.commitUnchanged = true } }
+
 // Option configures Open.
 type Option func(*config)
 
@@ -290,9 +329,15 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 // expectedSHA itself, after checking the branch is still there (ErrConflict
 // if not). A result equal to expectedSHA therefore means nothing was committed.
 // With expectedSHA "" it always commits, so an empty files map makes the
-// empty first commit of an empty repo.
-func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte) (string, error) {
-	return r.r.save(ctx, branch, expectedSHA, message, author, files, false)
+// empty first commit of an empty repo. SaveCommitUnchanged commits identical
+// content too.
+//
+// The commit's author and committer are both author, at the time of the call
+// (or SaveTime), and its message is message with a "\n" appended if missing
+// (unless SaveExactMessage). author is written as given: Name and Email must
+// not contain '<', '>' or a newline.
+func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
+	return r.r.save(ctx, branch, expectedSHA, message, author, files, false, opts)
 }
 
 // SaveForce is Save that replaces the branch instead of extending it, like
@@ -303,8 +348,8 @@ func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, au
 // and rewrites from scratch, e.g. a sync branch rebuilt from the default
 // branch's tip. It returns ErrConflict only if the branch moves during the
 // push itself; a server that forbids non-fast-forward updates rejects it.
-func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte) (string, error) {
-	return r.r.save(ctx, branch, baseSHA, message, author, files, true)
+func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
+	return r.r.save(ctx, branch, baseSHA, message, author, files, true, opts)
 }
 
 // CreateBranch creates branch pointing at sha, a commit already in the

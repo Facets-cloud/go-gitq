@@ -126,7 +126,11 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 
 // save commits files on top of expectedSHA ("" = a root commit) and points
 // branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
-func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool) (string, error) {
+func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool, opts []SaveOption) (string, error) {
+	var cfg saveConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
 	branch, err := branchName(branch)
 	if err != nil {
 		return "", err
@@ -158,9 +162,10 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		root = empty.Hash()
 		objs = append(objs, empty)
 	}
-	if !force && !parent.IsZero() && root == baseTree {
+	if !force && !parent.IsZero() && root == baseTree && !(cfg.commitUnchanged && writes(files)) {
 		// Nothing changed: no commit, no push. Still honour expectedSHA.
 		// SaveForce skips this: it must reset the branch onto base regardless.
+		// SaveCommitUnchanged too, when a path is written.
 		cur, err := r.lsRef(ctx, "refs/heads/"+branch)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return "", err
@@ -170,15 +175,11 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		}
 		return parent.String(), nil
 	}
-	if message != "" && !strings.HasSuffix(message, "\n") {
-		message += "\n"
+	when := cfg.when
+	if when.IsZero() {
+		when = time.Now()
 	}
-	sig := object.Signature{Name: author.Name, Email: author.Email, When: time.Now()}
-	commit := &object.Commit{Tree: root, Author: sig, Committer: sig, Message: message}
-	if !parent.IsZero() {
-		commit.Parents = []object.Hash{parent}
-	}
-	cobj := object.Object{Type: object.TypeCommit, Data: object.EncodeCommit(commit)}
+	cobj := object.Object{Type: object.TypeCommit, Data: commitData(root, parent, author, when, message, cfg.exactMessage)}
 	objs = append(objs, cobj)
 	ch := cobj.Hash()
 
@@ -208,6 +209,31 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 	}
 	r.addObjects(m)
 	return ch.String(), nil
+}
+
+// commitData is the commit object Save writes: tree, the parent (none if
+// zero), author as both author and committer at when, a blank line and the
+// message, with a "\n" appended to a non-empty one that lacks it unless exact.
+func commitData(tree, parent object.Hash, author Author, when time.Time, message string, exact bool) []byte {
+	if !exact && message != "" && !strings.HasSuffix(message, "\n") {
+		message += "\n"
+	}
+	sig := object.Signature{Name: author.Name, Email: author.Email, When: when}
+	commit := &object.Commit{Tree: tree, Author: sig, Committer: sig, Message: message}
+	if !parent.IsZero() {
+		commit.Parents = []object.Hash{parent}
+	}
+	return object.EncodeCommit(commit)
+}
+
+// writes reports whether files writes any path (a non-nil value).
+func writes(files map[string][]byte) bool {
+	for _, data := range files {
+		if data != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // branchName is branch without refs/heads/. Control characters and spaces are

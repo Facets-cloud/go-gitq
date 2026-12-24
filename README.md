@@ -51,6 +51,16 @@ A `Save` that changes nothing (same content, or deleting missing paths)
 creates no commit and pushes nothing; it returns `expectedSHA`, or
 `ErrConflict` if the branch has moved.
 
+To reproduce another writer's commit byte for byte (the same commit id JGit
+makes for the same change, say), pass all three `SaveOption`s:
+
+```go
+sha, err := repo.Save(ctx, "main", sha, msg, author, files,
+	gitq.SaveExactMessage(),     // no "\n" appended to msg
+	gitq.SaveTime(when),         // author and committer time, with when's zone offset
+	gitq.SaveCommitUnchanged())  // commit identical content too (not only-missing deletes)
+```
+
 `Watch` reports branches being created, moved or deleted, so callers need no
 polling loop of their own:
 
@@ -111,6 +121,7 @@ internal/wire         smart-HTTP client: ls-refs, fetch (v2), push (receive-pack
 internal/pack         packfile decode (incl. deltas) and encode
 internal/object       commit/tree/blob encoding and hashing
 internal/gittest      local git-http-backend server for tests
+testdata              commits recorded from JGit, for the SaveOption tests
 examples/terraform    timed walkthrough against hashicorp/terraform
 ```
 
