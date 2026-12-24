@@ -22,10 +22,9 @@ import (
 	"github.com/facets-cloud/go-gitq/internal/object"
 )
 
-// exactVectors is testdata/exact-commits.json: commits another writer made on
-// top of one seed commit. Cases from source "jgit" were recorded from JGit's
-// CommitBuilder; "gitwrite" ones from an independent reimplementation of it on
-// the git CLI, for inputs JGit was not recorded with.
+// exactVectors is testdata/exact-commits.json: commits JGit's CommitBuilder
+// made on top of one seed commit. Every case has source "jgit": it was recorded
+// with real JGit by testdata/jgit/RecordVectors.java (see testdata/jgit/README.md).
 type exactVectors struct {
 	Seed struct {
 		Files []struct {
@@ -177,8 +176,8 @@ func TestSaveExactCommit(t *testing.T) {
 			}
 		})
 	}
-	if jgit == 0 {
-		t.Fatal("no JGit-recorded cases")
+	if jgit != len(v.Cases) {
+		t.Fatalf("%d of %d cases recorded from JGit, want all", jgit, len(v.Cases))
 	}
 	gittest.Git(t, bare, "fsck", "--strict")
 }

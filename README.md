@@ -137,6 +137,7 @@ internal/pack         packfile decode (incl. deltas) and encode
 internal/object       commit/tree/blob encoding and hashing
 internal/gittest      local git-http-backend server for tests
 testdata              commits recorded from JGit, for the SaveOption tests
+testdata/jgit         the Java program that records them (README.md: how to re-run)
 examples/terraform    timed walkthrough against hashicorp/terraform
 ```
 

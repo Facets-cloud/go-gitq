@@ -18,7 +18,7 @@
       "zone": "Asia/Kolkata",
       "commit": "4b392bd47273be8e181b650f0d5b9789f0be20a5",
       "tree": "05fd45f2f461c3dfbd293532c64176ce7c181f4a",
-      "object": "tree 05fd45f2f461c3dfbd293532c64176ce7c181f4a\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 +0530\n\nOverride Updated from Facets UI \nChange description: add new-svc override\novr-stack/qa/service/instances/new-svc.json"
+      "object": "tree 05fd45f2f461c3dfbd293532c64176ce7c181f4a\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530230 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530230 +0530\n\nOverride Updated from Facets UI \nChange description: add new-svc override\novr-stack/qa/service/instances/new-svc.json"
     },
     {
       "name": "update-existing",
@@ -38,7 +38,7 @@
       "zone": "Asia/Kolkata",
       "commit": "82622519e175f44ab3f9d87eab214acc7d1fffe3",
       "tree": "2000aafc1a9a74abf1296a5e654dca92969768d2",
-      "object": "tree 2000aafc1a9a74abf1296a5e654dca92969768d2\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530232 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530232 +0530\n\nOverride Updated from Facets UI \nChange description: bump existing-svc\novr-stack/qa/service/instances/existing-svc.json"
+      "object": "tree 2000aafc1a9a74abf1296a5e654dca92969768d2\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530232 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530232 +0530\n\nOverride Updated from Facets UI \nChange description: bump existing-svc\novr-stack/qa/service/instances/existing-svc.json"
     },
     {
       "name": "noop-same-content",
@@ -58,7 +58,7 @@
       "zone": "Asia/Kolkata",
       "commit": "f821e2d2205b6a9cf8b590cc9473d25872826f4b",
       "tree": "6ed36338627c326c91b85ddb0bbdf8fc3fce173f",
-      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530233 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530233 +0530\n\nOverride Updated from Facets UI \nChange description: save without a change\novr-stack/qa/service/instances/same-svc.json"
+      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530233 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530233 +0530\n\nOverride Updated from Facets UI \nChange description: save without a change\novr-stack/qa/service/instances/same-svc.json"
     },
     {
       "name": "exec-mode-kept",
@@ -78,7 +78,7 @@
       "zone": "Asia/Kolkata",
       "commit": "082c48bdf85ce32134e20c08b9c2f1ded4523c9e",
       "tree": "74c68591a3e2ee1f64058e7f48848b41a7f668c9",
-      "object": "tree 74c68591a3e2ee1f64058e7f48848b41a7f668c9\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530235 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530235 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/exec-svc.json"
+      "object": "tree 74c68591a3e2ee1f64058e7f48848b41a7f668c9\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530235 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530235 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/exec-svc.json"
     },
     {
       "name": "numbers",
@@ -98,7 +98,7 @@
       "zone": "Asia/Kolkata",
       "commit": "868f35be71e03d23be26f913398e9215d7acf07f",
       "tree": "db01814a2908c53a85c266103b9733398ea42237",
-      "object": "tree db01814a2908c53a85c266103b9733398ea42237\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530238 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530238 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/numbers-svc.json"
+      "object": "tree db01814a2908c53a85c266103b9733398ea42237\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530238 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530238 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/numbers-svc.json"
     },
     {
       "name": "nulls-nested",
@@ -118,7 +118,7 @@
       "zone": "Asia/Kolkata",
       "commit": "85aa66b019b5fadeb0b97c2ef1cc8ea6b205f64b",
       "tree": "e68deba94b8074d50d010ba6172eadae517fe144",
-      "object": "tree e68deba94b8074d50d010ba6172eadae517fe144\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530239 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530239 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/nested-svc.json"
+      "object": "tree e68deba94b8074d50d010ba6172eadae517fe144\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530239 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530239 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/nested-svc.json"
     },
     {
       "name": "unicode-escapes",
@@ -126,10 +126,10 @@
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/unicode-svc.json",
-          "content": "{\n  \"html\": \"\u003ca href='x'\u003e\u0026amp;=\u003c/a\u003e\",\n  \"quote\": \"say \\\"hi\\\" \\\\ end\",\n  \"ctl\": \"tab\\tnl\\ncr\\rbs\\bff\\f\\u0001\\u001f\",\n  \"seps\": \"\\u2028\\u2029\",\n  \"rawseps\": \"\\u2028\\u2029\",\n  \"bmp\": \"héllo – 日本\",\n  \"astral\": \"😀𝄞\",\n  \"key \\\"quoted\\\"\": 1,\n  \"日本\": \"key\"\n}"
+          "content": "{\n  \"html\": \"<a href='x'>&amp;=</a>\",\n  \"quote\": \"say \\\"hi\\\" \\\\ end\",\n  \"ctl\": \"tab\\tnl\\ncr\\rbs\\bff\\f\\u0001\\u001f\",\n  \"seps\": \"\\u2028\\u2029\",\n  \"rawseps\": \"\\u2028\\u2029\",\n  \"bmp\": \"héllo – 日本\",\n  \"astral\": \"😀𝄞\",\n  \"key \\\"quoted\\\"\": 1,\n  \"日本\": \"key\"\n}"
         }
       ],
-      "message": "Override Updated from Facets UI \nChange description: unicode ✓ – \"quoted\" \u003cb\u003e\novr-stack/qa/service/instances/unicode-svc.json",
+      "message": "Override Updated from Facets UI \nChange description: unicode ✓ – \"quoted\" <b>\novr-stack/qa/service/instances/unicode-svc.json",
       "author": {
         "email": "admin@pilot.test",
         "name": "admin@pilot.test"
@@ -138,7 +138,7 @@
       "zone": "Asia/Kolkata",
       "commit": "1e11bc56850df30a039fdb96c15ab29ff137c3de",
       "tree": "9cc082e09b4c92acddc4c05ebc78ac5209a916d3",
-      "object": "tree 9cc082e09b4c92acddc4c05ebc78ac5209a916d3\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530241 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530241 +0530\n\nOverride Updated from Facets UI \nChange description: unicode ✓ – \"quoted\" \u003cb\u003e\novr-stack/qa/service/instances/unicode-svc.json"
+      "object": "tree 9cc082e09b4c92acddc4c05ebc78ac5209a916d3\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530241 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530241 +0530\n\nOverride Updated from Facets UI \nChange description: unicode ✓ – \"quoted\" <b>\novr-stack/qa/service/instances/unicode-svc.json"
     },
     {
       "name": "dotted-keys",
@@ -158,7 +158,7 @@
       "zone": "Asia/Kolkata",
       "commit": "2c9a791a8211b0d4a8a2957d6c51b656a4e1514e",
       "tree": "2f38f24bf226543307be5198f66365b3fa98067b",
-      "object": "tree 2f38f24bf226543307be5198f66365b3fa98067b\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530243 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530243 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/dotted-svc.json"
+      "object": "tree 2f38f24bf226543307be5198f66365b3fa98067b\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530243 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530243 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/dotted-svc.json"
     },
     {
       "name": "changelog-number",
@@ -178,7 +178,7 @@
       "zone": "Asia/Kolkata",
       "commit": "c84e3c37b7a923e39f90e75ec1e926e9a516d097",
       "tree": "8aa183e01884105939a7d35f37b834b00e3c428b",
-      "object": "tree 8aa183e01884105939a7d35f37b834b00e3c428b\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530254 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530254 +0530\n\nOverride Updated from Facets UI \nChange description: 1e7\novr-stack/qa/service/instances/num-log-svc.json"
+      "object": "tree 8aa183e01884105939a7d35f37b834b00e3c428b\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530254 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530254 +0530\n\nOverride Updated from Facets UI \nChange description: 1e7\novr-stack/qa/service/instances/num-log-svc.json"
     },
     {
       "name": "duplicate-keys",
@@ -198,7 +198,7 @@
       "zone": "Asia/Kolkata",
       "commit": "5bd1ff62c5bf0ad82dbf242c11f07c8ee07c4748",
       "tree": "88430fc217a6ac5d4a28b7e453dce20a443c69e8",
-      "object": "tree 88430fc217a6ac5d4a28b7e453dce20a443c69e8\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530256 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530256 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/dup-svc.json"
+      "object": "tree 88430fc217a6ac5d4a28b7e453dce20a443c69e8\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530256 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530256 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/dup-svc.json"
     },
     {
       "name": "lone-surrogate",
@@ -218,7 +218,7 @@
       "zone": "Asia/Kolkata",
       "commit": "ea9f7717529d77c36bd9be058b8364efb3630032",
       "tree": "8c7e9cdb0687d2d1d5d74f8096f383ab80ec7c9f",
-      "object": "tree 8c7e9cdb0687d2d1d5d74f8096f383ab80ec7c9f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530258 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530258 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/surrogate-svc.json"
+      "object": "tree 8c7e9cdb0687d2d1d5d74f8096f383ab80ec7c9f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530258 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530258 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/surrogate-svc.json"
     },
     {
       "name": "trailing-text",
@@ -238,7 +238,7 @@
       "zone": "Asia/Kolkata",
       "commit": "82bab0bbe332348b05b954bd2280312c796e0619",
       "tree": "1013248fd10fb021dbb41f40cbce2fde4e21e402",
-      "object": "tree 1013248fd10fb021dbb41f40cbce2fde4e21e402\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530260 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530260 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/trail-svc.json"
+      "object": "tree 1013248fd10fb021dbb41f40cbce2fde4e21e402\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530260 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530260 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/trail-svc.json"
     },
     {
       "name": "empty-overrides",
@@ -258,7 +258,7 @@
       "zone": "Asia/Kolkata",
       "commit": "deb4a17842d8e565eaf8ba65562177dcf6f61db4",
       "tree": "18b25b886039df713d9bcc467d84faa937c4594d",
-      "object": "tree 18b25b886039df713d9bcc467d84faa937c4594d\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530262 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530262 +0530\n\nOverride Updated from Facets UI \nChange description: clear\novr-stack/qa/service/instances/empty-svc.json"
+      "object": "tree 18b25b886039df713d9bcc467d84faa937c4594d\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530262 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530262 +0530\n\nOverride Updated from Facets UI \nChange description: clear\novr-stack/qa/service/instances/empty-svc.json"
     },
     {
       "name": "long-changelog",
@@ -278,7 +278,7 @@
       "zone": "Asia/Kolkata",
       "commit": "23363c3ca3511dbfa2490335383f78418a4e274c",
       "tree": "c2bf5251fd0780c272ddba0e3057d1ed151454d4",
-      "object": "tree c2bf5251fd0780c272ddba0e3057d1ed151454d4\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530264 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530264 +0530\n\nOverride Updated from Facets UI \nChange description: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc?...\novr-stack/qa/service/instances/long-svc.json"
+      "object": "tree c2bf5251fd0780c272ddba0e3057d1ed151454d4\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530264 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530264 +0530\n\nOverride Updated from Facets UI \nChange description: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc?...\novr-stack/qa/service/instances/long-svc.json"
     },
     {
       "name": "unicode-name",
@@ -298,7 +298,7 @@
       "zone": "Asia/Kolkata",
       "commit": "143843a08fd8e650f6f962506046153b379c2b3b",
       "tree": "fc4b4f178108e118958cd466dc7384f54ac4d0f4",
-      "object": "tree fc4b4f178108e118958cd466dc7384f54ac4d0f4\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530265 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530265 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/café-svc.json"
+      "object": "tree fc4b4f178108e118958cd466dc7384f54ac4d0f4\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530265 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530265 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/café-svc.json"
     },
     {
       "name": "raptor-source",
@@ -318,11 +318,11 @@
       "zone": "Asia/Kolkata",
       "commit": "f40ff258a6e5933c1ffae08df2cd0a1a07ae758a",
       "tree": "22e4c26f5831aae33402fae73d0c5f1507ece639",
-      "object": "tree 22e4c26f5831aae33402fae73d0c5f1507ece639\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530272 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530272 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/raptor-svc.json"
+      "object": "tree 22e4c26f5831aae33402fae73d0c5f1507ece639\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530272 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530272 +0530\n\nOverride Updated from Facets UI \nChange description: No changelog provided\novr-stack/qa/service/instances/raptor-svc.json"
     },
     {
       "name": "message-no-newline",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -338,11 +338,11 @@
       "zone": "Asia/Kolkata",
       "commit": "e9e792178fbde95392fd1b1ad8cf6c2e0e95c004",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\none line"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\none line"
     },
     {
       "name": "message-one-newline",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -358,11 +358,11 @@
       "zone": "Asia/Kolkata",
       "commit": "a625d71a9fefc3b1f4cc8bebf30fd66ac65a11ac",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\none line\n"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\none line\n"
     },
     {
       "name": "message-multi-line",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -378,18 +378,18 @@
       "zone": "Asia/Kolkata",
       "commit": "2b6c96958293c1196851f359cb38f7d13faae47a",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\nsubject\n\nbody one\n  indented\tbody two\n\n"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\nsubject\n\nbody one\n  indented\tbody two\n\n"
     },
     {
       "name": "message-unicode",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
           "content": "{}"
         }
       ],
-      "message": "café ✓ – \"quoted\" \u003cb\u003e 日本語 🚀",
+      "message": "café ✓ – \"quoted\" <b> 日本語 🚀",
       "author": {
         "email": "jane@example.com",
         "name": "Jane Doe"
@@ -398,11 +398,11 @@
       "zone": "Asia/Kolkata",
       "commit": "1604bb5a881d2bbdc11e8cc5046ade6d889fe8b1",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\ncafé ✓ – \"quoted\" \u003cb\u003e 日本語 🚀"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\ncafé ✓ – \"quoted\" <b> 日本語 🚀"
     },
     {
       "name": "message-crlf-and-spaces",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -418,11 +418,11 @@
       "zone": "Asia/Kolkata",
       "commit": "304e8bf9dc3fbaf63344250d54d1ae66ca57fe72",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\n  lead\r\ntrail  "
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\n  lead\r\ntrail  "
     },
     {
       "name": "message-empty",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -438,11 +438,11 @@
       "zone": "Asia/Kolkata",
       "commit": "d17d6c3e5e4b6f30cbc1f1842f1a07c826e154a2",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\n"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\n"
     },
     {
       "name": "zone-fixed-plus-0530",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -458,11 +458,11 @@
       "zone": "+0530",
       "commit": "060383ef082e5624111f0af9026bee938295be8b",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 +0530\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 +0530\n\nfixed"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530230 +0530\ncommitter admin@pilot.test <admin@pilot.test> 1792530230 +0530\n\nfixed"
     },
     {
       "name": "zone-utc",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -478,11 +478,11 @@
       "zone": "UTC",
       "commit": "19d6c27999f6da1dc2dd84014d5b5087ca4484f6",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 +0000\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 +0000\n\nutc"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530230 +0000\ncommitter admin@pilot.test <admin@pilot.test> 1792530230 +0000\n\nutc"
     },
     {
       "name": "zone-los-angeles-summer",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -498,11 +498,11 @@
       "zone": "America/Los_Angeles",
       "commit": "f38ac70447d93f7581bced156332a91730119f18",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 -0700\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1792530230 -0700\n\npdt"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1792530230 -0700\ncommitter admin@pilot.test <admin@pilot.test> 1792530230 -0700\n\npdt"
     },
     {
       "name": "zone-los-angeles-winter",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -518,11 +518,11 @@
       "zone": "America/Los_Angeles",
       "commit": "6ffaa74b453fe06dd82b427bbca4478b7c33d0e5",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0800\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0800\n\npst"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1768478400 -0800\ncommitter admin@pilot.test <admin@pilot.test> 1768478400 -0800\n\npst"
     },
     {
       "name": "zone-st-johns",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -538,11 +538,11 @@
       "zone": "America/St_Johns",
       "commit": "61733ef3b28dcfc2ad244e6ae0619020b3973943",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0330\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0330\n\nnst"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1768478400 -0330\ncommitter admin@pilot.test <admin@pilot.test> 1768478400 -0330\n\nnst"
     },
     {
       "name": "zone-marquesas",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -558,11 +558,11 @@
       "zone": "Pacific/Marquesas",
       "commit": "e4e060ebe88158a588435856b68174b269de1158",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0930\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0930\n\n-0930"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1768478400 -0930\ncommitter admin@pilot.test <admin@pilot.test> 1768478400 -0930\n\n-0930"
     },
     {
       "name": "zone-fixed-minus-0100",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -578,11 +578,11 @@
       "zone": "-0100",
       "commit": "9eb599e6326fe7bb60691aabf90f866213a91557",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0100\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 -0100\n\nfixed"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1768478400 -0100\ncommitter admin@pilot.test <admin@pilot.test> 1768478400 -0100\n\nfixed"
     },
     {
       "name": "zone-kathmandu",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -598,11 +598,11 @@
       "zone": "Asia/Kathmandu",
       "commit": "15ed7f4fc40850af742768cbfcb52d6334a57368",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 +0545\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 +0545\n\nnpt"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1768478400 +0545\ncommitter admin@pilot.test <admin@pilot.test> 1768478400 +0545\n\nnpt"
     },
     {
       "name": "zone-kiritimati",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/extra-svc.json",
@@ -618,11 +618,11 @@
       "zone": "Pacific/Kiritimati",
       "commit": "b240594968675ab808bc6be98bec98ee1ba2e662",
       "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
-      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 +1400\ncommitter admin@pilot.test \u003cadmin@pilot.test\u003e 1768478400 +1400\n\n+1400"
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor admin@pilot.test <admin@pilot.test> 1768478400 +1400\ncommitter admin@pilot.test <admin@pilot.test> 1768478400 +1400\n\n+1400"
     },
     {
       "name": "identical-content",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/same-svc.json",
@@ -638,11 +638,11 @@
       "zone": "Asia/Kolkata",
       "commit": "8634169f55b2fc8cc173e7269b98f9587300cc5a",
       "tree": "6ed36338627c326c91b85ddb0bbdf8fc3fce173f",
-      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\nsame"
+      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\nsame"
     },
     {
       "name": "identical-content-executable",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/exec-svc.json",
@@ -658,11 +658,11 @@
       "zone": "Asia/Kolkata",
       "commit": "ff5aa0329f534ca29346e4b7243313039178f4ba",
       "tree": "6ed36338627c326c91b85ddb0bbdf8fc3fce173f",
-      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\nsame exec"
+      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\nsame exec"
     },
     {
       "name": "identical-content-and-delete-missing",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "README.md",
@@ -682,11 +682,11 @@
       "zone": "Asia/Kolkata",
       "commit": "a8e21c4e4c39d198934509f834481617cb742958",
       "tree": "6ed36338627c326c91b85ddb0bbdf8fc3fce173f",
-      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\nsame + gone"
+      "object": "tree 6ed36338627c326c91b85ddb0bbdf8fc3fce173f\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\nsame + gone"
     },
     {
       "name": "delete-existing",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/prod/service/instances/existing-svc.json",
@@ -702,11 +702,11 @@
       "zone": "Asia/Kolkata",
       "commit": "2de21df06d3b2a792eeb3f1d8f8d52a9133d89f5",
       "tree": "20831417e80edb740f5a76148d6d9a6e279b5306",
-      "object": "tree 20831417e80edb740f5a76148d6d9a6e279b5306\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\ndelete"
+      "object": "tree 20831417e80edb740f5a76148d6d9a6e279b5306\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\ndelete"
     },
     {
       "name": "several-paths",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "ovr-stack/qa/service/instances/existing-svc.json",
@@ -734,11 +734,11 @@
       "zone": "Asia/Kolkata",
       "commit": "6540c56d0cf5ccb8155b239a7e21449a0b5437cf",
       "tree": "4fe5b298e3e925a150e8f66d9350c880579b7060",
-      "object": "tree 4fe5b298e3e925a150e8f66d9350c880579b7060\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\ncommitter Jane Doe \u003cjane@example.com\u003e 1792530230 +0530\n\nseveral"
+      "object": "tree 4fe5b298e3e925a150e8f66d9350c880579b7060\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\nseveral"
     },
     {
       "name": "delete-missing",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": [
         {
           "path": "nope/missing.json",
@@ -760,7 +760,7 @@
     },
     {
       "name": "no-files",
-      "source": "gitwrite",
+      "source": "jgit",
       "files": null,
       "message": "nothing",
       "author": {
@@ -770,9 +770,51 @@
       "time": 1792530230,
       "zone": "Asia/Kolkata",
       "commit": ""
+    },
+    {
+      "name": "delete-directory",
+      "source": "jgit",
+      "files": [
+        {
+          "path": "ovr-stack/qa",
+          "content": null
+        }
+      ],
+      "message": "delete a directory",
+      "author": {
+        "email": "jane@example.com",
+        "name": "Jane Doe"
+      },
+      "time": 1792530230,
+      "zone": "Asia/Kolkata",
+      "commit": ""
+    },
+    {
+      "name": "delete-directory-and-write",
+      "source": "jgit",
+      "files": [
+        {
+          "path": "ovr-stack/prod",
+          "content": null
+        },
+        {
+          "path": "ovr-stack/qa/service/instances/extra-svc.json",
+          "content": "{}"
+        }
+      ],
+      "message": "write, and delete a directory",
+      "author": {
+        "email": "jane@example.com",
+        "name": "Jane Doe"
+      },
+      "time": 1792530230,
+      "zone": "Asia/Kolkata",
+      "commit": "28b227ba7b3264210f2a7bb096a2f4c6fbd16c4a",
+      "tree": "04de03c720e21a62476c6b923092f2d040502e2c",
+      "object": "tree 04de03c720e21a62476c6b923092f2d040502e2c\nparent 4d651a8246e5239589483d079eed5d7a86c56369\nauthor Jane Doe <jane@example.com> 1792530230 +0530\ncommitter Jane Doe <jane@example.com> 1792530230 +0530\n\nwrite, and delete a directory"
     }
   ],
-  "comment": "Commits JGit's CommitBuilder made (source jgit, recorded from a Java service) and the same writer reimplemented with the git CLI (source gitwrite), each on top of seed. A case with commit \"\" made no commit. zone is an IANA name or a fixed ±hhmm offset.",
+  "comment": "Commits JGit 7.7.0.202606012155-r made on top of seed, recorded with testdata/jgit/RecordVectors.java (source jgit; see testdata/jgit/README.md). A case with commit \"\" made no commit. zone is an IANA name or a fixed ±hhmm offset.",
   "seed": {
     "files": [
       {
@@ -797,7 +839,7 @@
         "content": "{\n  \"replicas\": 9\n}"
       }
     ],
-    "author": "seed \u003cseed@harness.test\u003e",
+    "author": "seed <seed@harness.test>",
     "time": "1700000000 +0000",
     "message": "seed overrides",
     "commit": "4d651a8246e5239589483d079eed5d7a86c56369"
