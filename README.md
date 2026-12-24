@@ -61,6 +61,11 @@ sha, err := repo.Save(ctx, "main", sha, msg, author, files,
 	gitq.SaveCommitUnchanged())  // commit identical content too (not only-missing deletes)
 ```
 
+`BuildCommit` takes the same arguments (without the branch) and options and
+stops before the push: it returns the commit id, tree id, raw commit object
+and new objects Save would push, so they can be compared with another
+writer's commit without writing anything to the server.
+
 `Watch` reports branches being created, moved or deleted, so callers need no
 polling loop of their own:
 

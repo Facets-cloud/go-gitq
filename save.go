@@ -124,48 +124,79 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 	return th, nil
 }
 
-// save commits files on top of expectedSHA ("" = a root commit) and points
-// branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
-func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool, opts []SaveOption) (string, error) {
+// built is a commit made in memory and not pushed.
+type built struct {
+	parent, baseTree, root object.Hash
+	commit                 object.Hash // zero: nothing to commit
+	objs                   []object.Object
+}
+
+// build makes, without pushing, the commit save would push: files on top of
+// expectedSHA ("" = a root commit). If nothing changed (and force and
+// SaveCommitUnchanged do not ask for a commit anyway) b.commit is zero and
+// b.objs is empty. It reads (the parent and the trees it edits) but writes nothing.
+func (r *repo) build(ctx context.Context, expectedSHA, message string, author Author, files map[string][]byte, force bool, opts []SaveOption) (*built, error) {
 	var cfg saveConfig
 	for _, o := range opts {
 		o(&cfg)
 	}
-	branch, err := branchName(branch)
-	if err != nil {
-		return "", err
-	}
 	edits, err := buildEdits(files)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var parent object.Hash
-	var baseTree object.Hash
+	b := &built{}
 	if expectedSHA != "" {
-		if parent, err = object.ParseHash(strings.ToLower(expectedSHA)); err != nil {
-			return "", fmt.Errorf("gitq: expectedSHA: %w", err)
+		if b.parent, err = object.ParseHash(strings.ToLower(expectedSHA)); err != nil {
+			return nil, fmt.Errorf("gitq: expectedSHA: %w", err)
 		}
-		c, err := r.commit(ctx, parent)
+		c, err := r.commit(ctx, b.parent)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		baseTree = c.Tree
+		b.baseTree = c.Tree
 	}
 
 	var objs []object.Object
-	root, err := r.applyEdits(ctx, baseTree, edits, &objs)
+	root, err := r.applyEdits(ctx, b.baseTree, edits, &objs)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if root.IsZero() { // everything deleted: commit the empty tree
 		empty := object.Object{Type: object.TypeTree, Data: []byte{}}
 		root = empty.Hash()
 		objs = append(objs, empty)
 	}
-	if !force && !parent.IsZero() && root == baseTree && !(cfg.commitUnchanged && writes(files)) {
+	b.root = root
+	if !force && !b.parent.IsZero() && root == b.baseTree && !(cfg.commitUnchanged && writes(files)) {
+		// Nothing changed: no commit. SaveForce skips this: it must reset
+		// the branch onto base regardless. SaveCommitUnchanged too, when a
+		// path is written.
+		return b, nil
+	}
+	when := cfg.when
+	if when.IsZero() {
+		when = time.Now()
+	}
+	cobj := object.Object{Type: object.TypeCommit, Data: commitData(root, b.parent, author, when, message, cfg.exactMessage)}
+	b.objs = append(objs, cobj)
+	b.commit = cobj.Hash()
+	return b, nil
+}
+
+// save commits files on top of expectedSHA ("" = a root commit) and points
+// branch at it: only if branch is at expectedSHA, or, with force, whatever it is at.
+func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, force bool, opts []SaveOption) (string, error) {
+	branch, err := branchName(branch)
+	if err != nil {
+		return "", err
+	}
+	b, err := r.build(ctx, expectedSHA, message, author, files, force, opts)
+	if err != nil {
+		return "", err
+	}
+	parent, objs, ch := b.parent, b.objs, b.commit
+	if ch.IsZero() {
 		// Nothing changed: no commit, no push. Still honour expectedSHA.
-		// SaveForce skips this: it must reset the branch onto base regardless.
-		// SaveCommitUnchanged too, when a path is written.
 		cur, err := r.lsRef(ctx, "refs/heads/"+branch)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return "", err
@@ -175,13 +206,6 @@ func (r *repo) save(ctx context.Context, branch, expectedSHA, message string, au
 		}
 		return parent.String(), nil
 	}
-	when := cfg.when
-	if when.IsZero() {
-		when = time.Now()
-	}
-	cobj := object.Object{Type: object.TypeCommit, Data: commitData(root, parent, author, when, message, cfg.exactMessage)}
-	objs = append(objs, cobj)
-	ch := cobj.Hash()
 
 	var buf bytes.Buffer
 	if err := pack.Encode(&buf, objs); err != nil {

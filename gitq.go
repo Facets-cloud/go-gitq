@@ -335,7 +335,8 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 // The commit's author and committer are both author, at the time of the call
 // (or SaveTime), and its message is message with a "\n" appended if missing
 // (unless SaveExactMessage). author is written as given: Name and Email must
-// not contain '<', '>' or a newline.
+// not contain '<', '>' or a newline. BuildCommit makes the same commit
+// without pushing it.
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
 	return r.r.save(ctx, branch, expectedSHA, message, author, files, false, opts)
 }
@@ -350,6 +351,60 @@ func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, au
 // push itself; a server that forbids non-fast-forward updates rejects it.
 func (r *Repo) SaveForce(ctx context.Context, branch, baseSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
 	return r.r.save(ctx, branch, baseSHA, message, author, files, true, opts)
+}
+
+// BuiltCommit is a commit BuildCommit made in memory and did not push.
+type BuiltCommit struct {
+	// Commit is the new commit's id. When Created is false it is expectedSHA.
+	Commit string
+	// Tree is the commit's tree id (expectedSHA's tree when Created is false).
+	Tree string
+	// Created reports whether there is a new commit. False means Save, with
+	// the same arguments and options, would commit and push nothing.
+	Created bool
+	// Object is the raw commit object, as `git cat-file commit` prints it;
+	// nil when Created is false.
+	Object []byte
+	// Objects are the objects Save would push (new blobs and trees, then
+	// the commit last); empty when Created is false.
+	Objects []BuiltObject
+}
+
+// BuiltObject is one git object of a BuiltCommit.
+type BuiltObject struct {
+	ID   string
+	Type string // "blob", "tree" or "commit"
+	Data []byte // the object's content, without the git header
+}
+
+// BuildCommit makes the commit Save would make for the same arguments and
+// options, and stops before the push: it writes nothing to the server and
+// moves no branch. It reads what Save reads (expectedSHA's commit and the
+// trees the edits touch), with ctx and the Repo's limits, and applies the same
+// path checks, tree edits and no-commit rules. With SaveExactMessage and
+// SaveTime the result is a pure function of the inputs, so a caller can
+// compare it with another writer's commit without pushing.
+//
+// When nothing would be committed, it returns Created false and Commit equal
+// to expectedSHA; unlike Save it does not check where any branch points.
+// The objects are not added to the Cache.
+func (r *Repo) BuildCommit(ctx context.Context, expectedSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (BuiltCommit, error) {
+	if err := ctx.Err(); err != nil {
+		return BuiltCommit{}, err
+	}
+	b, err := r.r.build(ctx, expectedSHA, message, author, files, false, opts)
+	if err != nil {
+		return BuiltCommit{}, err
+	}
+	if b.commit.IsZero() {
+		return BuiltCommit{Commit: b.parent.String(), Tree: b.baseTree.String()}, nil
+	}
+	bc := BuiltCommit{Commit: b.commit.String(), Tree: b.root.String(), Created: true}
+	for _, o := range b.objs {
+		bc.Objects = append(bc.Objects, BuiltObject{ID: o.Hash().String(), Type: o.Type.String(), Data: o.Data})
+	}
+	bc.Object = b.objs[len(b.objs)-1].Data
+	return bc, nil
 }
 
 // CreateBranch creates branch pointing at sha, a commit already in the

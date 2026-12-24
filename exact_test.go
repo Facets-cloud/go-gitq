@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	_ "time/tzdata" // the vectors name zones; CI images may have no zoneinfo
@@ -289,4 +291,149 @@ func TestSaveOptionsSeparately(t *testing.T) {
 func headParent(t *testing.T, f *fixture, sha string) string {
 	t.Helper()
 	return strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", sha+"^"))
+}
+
+// pushCounter opens url with a client that counts requests to receive-pack
+// (the push advertisement and the push itself).
+func pushCounter(t *testing.T, url string) (*Repo, *atomic.Int64) {
+	t.Helper()
+	var n atomic.Int64
+	r, err := Open(context.Background(), url, NewCache(64<<20, true), HTTPClient(&http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/git-receive-pack") || req.URL.Query().Get("service") == "git-receive-pack" {
+			n.Add(1)
+		}
+		return http.DefaultTransport.RoundTrip(req)
+	})}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, &n
+}
+
+// TestBuildCommitExact: BuildCommit makes, without pushing, the very commit
+// every vector records (id, tree and object bytes), and none where it records none.
+func TestBuildCommitExact(t *testing.T) {
+	ctx := context.Background()
+	v := loadExactVectors(t)
+	srv := gittest.NewServer(t)
+	bare := seedExact(t, srv, v)
+	r, pushes := pushCounter(t, srv.URL+"/exact.git")
+	seed := v.Seed.Commit
+	seedTree := strings.TrimSpace(gittest.Git(t, bare, "rev-parse", seed+"^{tree}"))
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			files := map[string][]byte{}
+			for _, f := range c.Files {
+				if f.Content == nil {
+					files[f.Path] = nil
+				} else {
+					files[f.Path] = []byte(*f.Content)
+				}
+			}
+			when := time.Unix(c.Time, 0).In(zone(t, c.Zone))
+			b, err := r.BuildCommit(ctx, seed, c.Message, c.Author, files,
+				SaveExactMessage(), SaveTime(when), SaveCommitUnchanged())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.Commit == "" {
+				if b.Created || b.Commit != seed || b.Tree != seedTree || b.Object != nil || len(b.Objects) != 0 {
+					t.Fatalf("BuildCommit = %+v; want no commit (%s)", b, seed)
+				}
+				return
+			}
+			if !b.Created || b.Commit != c.Commit || b.Tree != c.Tree {
+				t.Errorf("BuildCommit = %s (tree %s, created %v); want %s (tree %s)", b.Commit, b.Tree, b.Created, c.Commit, c.Tree)
+			}
+			if string(b.Object) != c.Object {
+				t.Errorf("commit object:\n got %q\nwant %q", b.Object, c.Object)
+			}
+			last := b.Objects[len(b.Objects)-1]
+			if last.ID != b.Commit || last.Type != "commit" || !bytes.Equal(last.Data, b.Object) {
+				t.Errorf("last object = %s %s, want the commit %s", last.Type, last.ID, b.Commit)
+			}
+			for _, o := range b.Objects {
+				typ := map[string]object.Type{"blob": object.TypeBlob, "tree": object.TypeTree, "commit": object.TypeCommit}[o.Type]
+				if got := object.HashOf(typ, o.Data).String(); typ == 0 || got != o.ID {
+					t.Errorf("object %s %s hashes to %s", o.Type, o.ID, got)
+				}
+			}
+		})
+	}
+	if n := pushes.Load(); n != 0 {
+		t.Errorf("BuildCommit made %d receive-pack requests, want 0", n)
+	}
+	if tip := strings.TrimSpace(gittest.Git(t, bare, "rev-parse", "refs/heads/main")); tip != seed {
+		t.Errorf("main moved to %s", tip)
+	}
+}
+
+// TestBuildCommitNoWrite: BuildCommit sends no receive-pack request, moves no
+// branch and adds no object to the server; Save with the same inputs then
+// pushes exactly that commit and those objects.
+func TestBuildCommitNoWrite(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	r, pushes := pushCounter(t, f.url)
+	head := f.head(t)
+	author := Author{Name: "Builder", Email: "builder@example.com"}
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("", 5*3600+30*60))
+	files := map[string][]byte{"a/b/new.txt": []byte("new\n"), "z.txt": nil, "README.md": []byte("hello again\n")}
+	opts := []SaveOption{SaveExactMessage(), SaveTime(when)}
+
+	b, err := r.BuildCommit(ctx, head, "built", author, files, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.Created || b.Commit == head {
+		t.Fatalf("BuildCommit = %+v", b)
+	}
+	if n := pushes.Load(); n != 0 {
+		t.Fatalf("BuildCommit made %d receive-pack requests, want 0", n)
+	}
+	if got := f.head(t); got != head {
+		t.Fatalf("main moved: %s, want %s", got, head)
+	}
+	for _, o := range b.Objects {
+		if out, err := exec.Command("git", "--git-dir", f.bare, "cat-file", "-e", o.ID).CombinedOutput(); err == nil {
+			t.Errorf("server has %s %s after BuildCommit (%s)", o.Type, o.ID, out)
+		}
+	}
+	// No commit when nothing changes, and no ref check: Created false, expectedSHA back.
+	if nb, err := r.BuildCommit(ctx, head, "x", author, map[string][]byte{"README.md": []byte("hello\n")}); err != nil || nb.Created || nb.Commit != head {
+		t.Fatalf("unchanged BuildCommit = %+v, %v", nb, err)
+	}
+	// Same path checks as Save.
+	if _, err := r.BuildCommit(ctx, head, "x", author, map[string][]byte{"../x": []byte("x")}); err == nil {
+		t.Fatal("BuildCommit accepted ../x")
+	}
+	// A cancelled context reads nothing.
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := r.BuildCommit(cctx, head, "x", author, files, opts...); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled BuildCommit: err = %v", err)
+	}
+	if n := pushes.Load(); n != 0 {
+		t.Fatalf("BuildCommit made %d receive-pack requests, want 0", n)
+	}
+
+	sha, err := r.Save(ctx, "main", head, "built", author, files, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha != b.Commit || f.head(t) != b.Commit {
+		t.Fatalf("Save = %s, want BuildCommit's %s", sha, b.Commit)
+	}
+	if pushes.Load() == 0 {
+		t.Fatal("the counter saw no receive-pack request from Save")
+	}
+	if got := gittest.Git(t, f.bare, "cat-file", "commit", sha); got != string(b.Object) {
+		t.Fatalf("pushed commit:\n got %q\nwant %q", got, b.Object)
+	}
+	for _, o := range b.Objects {
+		if got := gittest.Git(t, f.bare, "cat-file", o.Type, o.ID); got != string(o.Data) {
+			t.Errorf("pushed %s %s differs", o.Type, o.ID)
+		}
+	}
+	gittest.Git(t, f.bare, "fsck", "--strict")
 }
