@@ -104,9 +104,15 @@ func SaveTime(t time.Time) SaveOption { return func(c *saveConfig) { c.when = t 
 // When no path is written — files is empty, or holds only deletes of paths
 // that do not exist — Save still commits and pushes nothing and returns
 // expectedSHA (ErrConflict if the branch moved), as without this option; JGit
-// makes no commit then either. A delete of a path that exists changes the tree
-// and always commits. SaveForce always commits, so the option changes nothing
-// there.
+// makes no commit then either. A delete of a file that exists changes the tree
+// and always commits.
+//
+// A nil value for a path that is a directory deletes nothing with this option:
+// like JGit, which only deletes paths its index holds (files), it is the delete
+// of a missing path, so on its own it makes no commit. Without the option a nil
+// directory path deletes the whole directory, as Save always has.
+//
+// SaveForce always commits; there the option only keeps directories.
 func SaveCommitUnchanged() SaveOption { return func(c *saveConfig) { c.commitUnchanged = true } }
 
 // Option configures Open.

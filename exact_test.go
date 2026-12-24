@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -490,4 +491,62 @@ func TestAuthorRefused(t *testing.T) {
 	if obj := gittest.Git(t, f.bare, "cat-file", "commit", "main"); !strings.Contains(obj, "\nauthor  Jané  D.  <\tj@example.com> ") {
 		t.Fatalf("author not written as given: %q", obj)
 	}
+}
+
+// TestSaveDirectoryDelete: a nil value for a directory path deletes the
+// directory by default, and is a no-op with SaveCommitUnchanged (as in JGit,
+// whose index holds no directory entries).
+func TestSaveDirectoryDelete(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	r := f.repo
+	author := Author{Name: "Saver", Email: "saver@example.com"}
+	head := f.head(t)
+	tree := func(rev string) string {
+		return strings.TrimSpace(gittest.Git(t, f.bare, "rev-parse", rev+"^{tree}"))
+	}
+	ls := func(rev string) string { return gittest.Git(t, f.bare, "ls-tree", "-r", "--name-only", rev) }
+
+	// With SaveCommitUnchanged: a directory delete alone commits nothing,
+	// from Save and BuildCommit alike...
+	for _, dir := range []string{"a", "a/b", "a/b/c"} {
+		files := map[string][]byte{dir: nil}
+		if sha, err := r.Save(ctx, "main", head, "x", author, files, SaveCommitUnchanged()); err != nil || sha != head {
+			t.Fatalf("Save deleting %s with SaveCommitUnchanged = %s, %v; want %s", dir, sha, err, head)
+		}
+		if b, err := r.BuildCommit(ctx, head, "x", author, files, SaveCommitUnchanged()); err != nil || b.Created || b.Commit != head {
+			t.Fatalf("BuildCommit deleting %s with SaveCommitUnchanged = %+v, %v", dir, b, err)
+		}
+	}
+	// ... and next to a write, the directory stays.
+	sha, err := r.Save(ctx, "main", head, "x", author, map[string][]byte{"a/b": nil, "new.txt": []byte("n\n")}, SaveCommitUnchanged())
+	if err != nil || sha == head {
+		t.Fatalf("Save = %s, %v", sha, err)
+	}
+	if got, want := ls(sha), ls(head)+"new.txt\n"; !sameLines(got, want) {
+		t.Fatalf("files after write + directory delete:\n%s\nwant\n%s", got, want)
+	}
+	// SaveForce with the option keeps the directory too.
+	fs, err := r.SaveForce(ctx, "forced", head, "x", author, map[string][]byte{"a": nil}, SaveCommitUnchanged())
+	if err != nil || tree(fs) != tree(head) {
+		t.Fatalf("SaveForce deleting a with SaveCommitUnchanged = %s, %v; want %s's tree", fs, err, head)
+	}
+
+	// Default: the whole directory goes, as before.
+	head = sha
+	sha, err = r.Save(ctx, "main", head, "x", author, map[string][]byte{"a/b": nil})
+	if err != nil || sha == head {
+		t.Fatalf("default Save deleting a/b = %s, %v", sha, err)
+	}
+	if got := ls(sha); strings.Contains(got, "a/b/") || !strings.Contains(got, "a/one.txt") {
+		t.Fatalf("default Save deleting a/b left:\n%s", got)
+	}
+	gittest.Git(t, f.bare, "fsck", "--strict")
+}
+
+func sameLines(a, b string) bool {
+	x, y := strings.Fields(a), strings.Fields(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
 }

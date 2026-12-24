@@ -56,8 +56,9 @@ func buildEdits(files map[string][]byte) (*editNode, error) {
 }
 
 // applyEdits rewrites tree h (zero = none) with the edits in n, appending newly
-// created objects to objs. It returns the new tree hash, or zero if the tree is empty.
-func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs *[]object.Object) (object.Hash, error) {
+// created objects to objs. It returns the new tree hash, or zero if the tree is
+// empty. With keepDirs a delete of a directory is a no-op (SaveCommitUnchanged).
+func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, keepDirs bool, objs *[]object.Object) (object.Hash, error) {
 	var entries []object.TreeEntry
 	if !h.IsZero() {
 		es, err := r.tree(ctx, h)
@@ -85,13 +86,17 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 					*objs = append(*objs, object.Object{Type: object.TypeBlob, Data: child.data})
 				}
 				ne, keep = object.TreeEntry{Name: name, Mode: mode, Hash: bh}, true
+			} else if keepDirs && exists && isDir(cur.Mode) {
+				// JGit deletes only paths its index holds, and a
+				// directory is not one: the directory stays.
+				ne, keep = cur, true
 			}
 		} else {
 			var sub object.Hash
 			if exists && isDir(cur.Mode) {
 				sub = cur.Hash
 			}
-			nh, err := r.applyEdits(ctx, sub, child, objs)
+			nh, err := r.applyEdits(ctx, sub, child, keepDirs, objs)
 			if err != nil {
 				return object.ZeroHash, err
 			}
@@ -160,7 +165,7 @@ func (r *repo) build(ctx context.Context, expectedSHA, message string, author Au
 	}
 
 	var objs []object.Object
-	root, err := r.applyEdits(ctx, b.baseTree, edits, &objs)
+	root, err := r.applyEdits(ctx, b.baseTree, edits, cfg.commitUnchanged, &objs)
 	if err != nil {
 		return nil, err
 	}

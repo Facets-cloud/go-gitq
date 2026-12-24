@@ -67,6 +67,10 @@ clean names up. JGit's `PersonIdent` does: it trims leading and trailing
 whitespace (and other characters up to space), then drops `<`, `>` and `\n`.
 A caller that must match JGit applies that cleanup to the author first.
 
+With `SaveCommitUnchanged`, a nil value for a directory path deletes nothing
+(JGit's index has no directory entries, so it is a missing path there); without
+it, the whole directory is deleted.
+
 `BuildCommit` takes the same arguments (without the branch) and options and
 stops before the push: it returns the commit id, tree id, raw commit object
 and new objects Save would push, so they can be compared with another
