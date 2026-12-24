@@ -61,6 +61,12 @@ sha, err := repo.Save(ctx, "main", sha, msg, author, files,
 	gitq.SaveCommitUnchanged())  // commit identical content too (not only-missing deletes)
 ```
 
+`Author` is written as given. `Save`, `SaveForce` and `BuildCommit` return an
+error if `Name` or `Email` contains `<`, `>`, `\n` or `\r`, but they do not
+clean names up. JGit's `PersonIdent` does: it trims leading and trailing
+whitespace (and other characters up to space), then drops `<`, `>` and `\n`.
+A caller that must match JGit applies that cleanup to the author first.
+
 `BuildCommit` takes the same arguments (without the branch) and options and
 stops before the push: it returns the commit id, tree id, raw commit object
 and new objects Save would push, so they can be compared with another

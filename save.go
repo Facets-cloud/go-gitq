@@ -140,6 +140,9 @@ func (r *repo) build(ctx context.Context, expectedSHA, message string, author Au
 	for _, o := range opts {
 		o(&cfg)
 	}
+	if err := checkAuthor(author); err != nil {
+		return nil, err
+	}
 	edits, err := buildEdits(files)
 	if err != nil {
 		return nil, err
@@ -248,6 +251,19 @@ func commitData(tree, parent object.Hash, author Author, when time.Time, message
 		commit.Parents = []object.Hash{parent}
 	}
 	return object.EncodeCommit(commit)
+}
+
+// checkAuthor refuses a Name or Email that would break the commit's author and
+// committer lines: '<' and '>' delimit the email, and a line break ends the
+// header. JGit's PersonIdent drops '<', '>' and '\n' instead; go-gitq writes
+// what it is given, so it refuses them, and '\r' too.
+func checkAuthor(a Author) error {
+	for _, f := range []struct{ field, v string }{{"name", a.Name}, {"email", a.Email}} {
+		if i := strings.IndexAny(f.v, "<>\n\r"); i >= 0 {
+			return fmt.Errorf("gitq: author %s %q contains %q", f.field, f.v, f.v[i])
+		}
+	}
+	return nil
 }
 
 // writes reports whether files writes any path (a non-nil value).

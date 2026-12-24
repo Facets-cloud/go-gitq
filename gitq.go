@@ -59,7 +59,12 @@ type Change struct {
 	Path   string
 }
 
-// Author identifies who a Save is attributed to.
+// Author identifies who a Save is attributed to. It is written into the
+// commit as given. Save, SaveForce and BuildCommit return an error if Name or
+// Email contains '<', '>', '\n' or '\r', which would break the commit's
+// author line. They do not clean names up as JGit's PersonIdent does (trim
+// leading and trailing whitespace and control characters, then drop '<', '>'
+// and '\n'); a caller that must match JGit applies that cleanup first.
 type Author struct {
 	Name  string
 	Email string
@@ -334,9 +339,9 @@ func (r *Repo) Download(ctx context.Context, ref, dir string, w io.Writer) error
 //
 // The commit's author and committer are both author, at the time of the call
 // (or SaveTime), and its message is message with a "\n" appended if missing
-// (unless SaveExactMessage). author is written as given: Name and Email must
-// not contain '<', '>' or a newline. BuildCommit makes the same commit
-// without pushing it.
+// (unless SaveExactMessage). author is written as given, without JGit's
+// cleanup; Save returns an error if Name or Email contains '<', '>', '\n' or
+// '\r' (see Author). BuildCommit makes the same commit without pushing it.
 func (r *Repo) Save(ctx context.Context, branch, expectedSHA, message string, author Author, files map[string][]byte, opts ...SaveOption) (string, error) {
 	return r.r.save(ctx, branch, expectedSHA, message, author, files, false, opts)
 }

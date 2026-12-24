@@ -437,3 +437,57 @@ func TestBuildCommitNoWrite(t *testing.T) {
 	}
 	gittest.Git(t, f.bare, "fsck", "--strict")
 }
+
+// TestAuthorRefused: Save, SaveForce and BuildCommit refuse an author Name or
+// Email with '<', '>', '\n' or '\r', and push nothing.
+func TestAuthorRefused(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	r, pushes := pushCounter(t, f.url)
+	head := f.head(t)
+	files := map[string][]byte{"new.txt": []byte("new\n")}
+	entry := map[string]func(Author) error{
+		"Save": func(a Author) error {
+			_, err := r.Save(ctx, "main", head, "m", a, files)
+			return err
+		},
+		"SaveForce": func(a Author) error {
+			_, err := r.SaveForce(ctx, "forced", head, "m", a, files)
+			return err
+		},
+		"BuildCommit": func(a Author) error {
+			_, err := r.BuildCommit(ctx, head, "m", a, files)
+			return err
+		},
+	}
+	for name, call := range entry {
+		for _, c := range []string{"<", ">", "\n", "\r"} {
+			for _, a := range []Author{
+				{Name: "Jane" + c + "Doe", Email: "jane@example.com"},
+				{Name: c + "Jane Doe", Email: "jane@example.com"},
+				{Name: "Jane Doe", Email: "jane@example.com" + c},
+				{Name: "Jane Doe", Email: c + "jane@example.com"},
+			} {
+				if err := call(a); err == nil || !strings.Contains(err.Error(), "gitq: author ") {
+					t.Errorf("%s with author %q: err = %v, want an author error", name, a, err)
+				}
+			}
+		}
+	}
+	if n := pushes.Load(); n != 0 {
+		t.Fatalf("refused authors made %d receive-pack requests, want 0", n)
+	}
+	if got := f.head(t); got != head {
+		t.Fatalf("main moved to %s", got)
+	}
+	// Everything else is written as given: no trimming, unicode kept.
+	valid := Author{Name: " Jané  D. ", Email: "\tj@example.com"}
+	for name, call := range entry {
+		if err := call(valid); err != nil {
+			t.Errorf("%s with author %q: %v", name, valid, err)
+		}
+	}
+	if obj := gittest.Git(t, f.bare, "cat-file", "commit", "main"); !strings.Contains(obj, "\nauthor  Jané  D.  <\tj@example.com> ") {
+		t.Fatalf("author not written as given: %q", obj)
+	}
+}
