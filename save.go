@@ -95,8 +95,13 @@ func (r *repo) applyEdits(ctx context.Context, h object.Hash, n *editNode, objs 
 			if err != nil {
 				return object.ZeroHash, err
 			}
-			if !nh.IsZero() {
+			switch {
+			case !nh.IsZero():
 				ne, keep = object.TreeEntry{Name: name, Mode: object.ModeDir, Hash: nh}, true
+			case exists && !isDir(cur.Mode):
+				// Only deletes below a file, of paths that cannot exist:
+				// the file stays.
+				ne, keep = cur, true
 			}
 		}
 		switch {

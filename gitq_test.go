@@ -552,6 +552,7 @@ func TestSaveNoop(t *testing.T) {
 		"delete missing":     {"does/not/exist": nil},
 		"nothing":            nil,
 		"same + del missing": {"a/b/two.txt": []byte("two\n"), "a/nope": nil},
+		"delete below file":  {"README.md/x": nil, "run.sh/a/b": nil},
 	} {
 		sha, err := r.Save(ctx, "main", head, "noop", author, files)
 		if err != nil || sha != head {
